@@ -24,6 +24,9 @@
 4. 학생 승인 후 구현하고 학생이 실제 영상·로그를 취득함.
 5. 결과 보고 후 조립·공통 추적 단계로 진행함.
 
+- 학생이 공개 프로젝트의 구조·형상관리 장점을 참고하자고 제안함. docs/reference-practices.md에 출처와 적용 범위를 정리함.
+- 전원은 보유품이며 정격·배전 적합성만 미확인임. 3D에도 분리 표시함.
+
 ## 기록
 - docs/meeting-notes/2026-11-20-1808-inventory-authorship.md — 입력 시각 미확인 원문과 정정 근거임.
 - docs/hardware-plan.md / docs/detector-evaluation-plan.md / docs/demo-plan.md

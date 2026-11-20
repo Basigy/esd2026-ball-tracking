@@ -14,6 +14,8 @@
 6. [보유품 배정과 브래킷·구매 판단](docs/hardware-plan.md) · [인식 비교 계획](docs/detector-evaluation-plan.md)
 7. [개발일지](docs/devlog/2026-11-20.md) · [별도 비공개 블로그형 문서](https://chatgpt.com/space/page_f5179418e5b881919361fd0dbbdad776)
 
+8. [3D와 부족 부품 안내](docs/parts-visual-guide.md) · [공개 프로젝트에서 적용할 장점](docs/reference-practices.md)
+
 ## 현재 설계
 
 - 지급 카메라와 현재 보유 Pi 3·PCA9685부터 평가함. Pi 4는 이전 계획이며 보유품으로 확인되지 않음.

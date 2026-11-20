@@ -1,0 +1,128 @@
+<div id="owned-optics-v4">
+  <div class="viz-row"><strong>B 배치 · 보유 부품과 준비할 기구</strong></div>
+  <div class="viz-row op-legend text-small"><span><i class="op-owned"></i>보유</span><span><i class="op-build"></i>제작·확보 필요</span><span><i class="op-check"></i>보유·규격 확인</span></div>
+  <div class="viz-controls">
+    <button class="btn" type="button" data-mode="assembled" aria-pressed="true">전체 조립</button>
+    <button class="btn" type="button" data-mode="exploded" aria-pressed="false">분해해서 보기</button>
+    <label class="form-check"><input type="checkbox" class="form-check-input" id="ov-missing"><span class="form-check-label">준비할 부분 강조</span></label>
+    <label class="form-label">시점 <select id="ov-view" class="form-select"><option value="free">입체</option><option value="front">정면</option><option value="side">옆면</option><option value="top">위</option></select></label>
+  </div>
+  <div class="ov-stage">
+    <canvas role="img" aria-label="보유 Hitec 두 개로 움직이는 공통 팬틸트 위에 카메라와 MG90S 두 개의 레이저 조절부를 장착한 개념 모형. 파랑은 프레임과 홀더, 주황은 배전 적합성과 미확인 부품입니다. 전원 장치는 이미 보유하고 있습니다."></canvas>
+    <div class="ov-labels" aria-hidden="true"></div>
+    <div class="ov-load text-small" role="status">3D 모형 준비 중…</div>
+  </div>
+  <div class="viz-row text-small text-muted">드래그 회전 · 휠 확대 · 부품을 클릭해 확인</div>
+  <div class="viz-controls ov-select"><label class="form-label" for="ov-part">부품 <select id="ov-part" class="form-select"><option value="all">전체 구성</option></select></label></div>
+  <div class="ov-detail" aria-live="polite">공통 2축 + 레이저 상대 2축 · 보유 서보 6개 중 4개 사용 후보</div>
+  <div class="ov-motion">
+    <label class="form-label">공통 좌우 <input class="form-range" id="ov-pan" type="range" min="-30" max="30" value="0" aria-label="공통 좌우 모형 회전"></label>
+    <label class="form-label">공통 상하 <input class="form-range" id="ov-tilt" type="range" min="-20" max="20" value="0" aria-label="공통 상하 모형 회전"></label>
+    <label class="form-label">레이저 상대 좌우 <input class="form-range" id="ov-fpan" type="range" min="-15" max="15" value="0" aria-label="레이저 상대 좌우 모형 회전"></label>
+    <label class="form-label">레이저 상대 상하 <input class="form-range" id="ov-ftilt" type="range" min="-15" max="15" value="0" aria-label="레이저 상대 상하 모형 회전"></label>
+  </div>
+  <div class="text-small text-muted ov-note">형태·배치 검토용 / 치수·회전 한계·하중·간섭 미검증 / 전원부는 위치 예시</div>
+</div>
+<style>
+#owned-optics-v4{color:var(--foreground)}
+#owned-optics-v4 strong{font-weight:500}
+#owned-optics-v4 .op-legend{margin:calc(var(--font-size-base)*.5) 0}
+#owned-optics-v4 .op-legend span{display:inline-flex;align-items:center;gap:calc(var(--font-size-base)*.4)}
+#owned-optics-v4 .op-legend i{display:inline-block;width:12px;height:12px;border-radius:2px}
+#owned-optics-v4 .op-owned{background:var(--muted-foreground)}
+#owned-optics-v4 .op-build{background:var(--blue)}
+#owned-optics-v4 .op-check{background:var(--orange)}
+#owned-optics-v4 .ov-stage{height:430px;position:relative;overflow:hidden;margin-top:calc(var(--font-size-base)*.5)}
+#owned-optics-v4 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#owned-optics-v4 canvas:active{cursor:grabbing}
+#owned-optics-v4 .ov-labels{position:absolute;inset:0;pointer-events:none}
+#owned-optics-v4 .ov-label{position:absolute;max-width:190px;background:var(--background);color:var(--foreground);padding:2px 4px;white-space:nowrap}
+#owned-optics-v4 .ov-load{position:absolute;inset:45% 10% auto;text-align:center}
+#owned-optics-v4 .ov-select{margin-top:calc(var(--font-size-base)*.75)}
+#owned-optics-v4 .ov-detail{margin:calc(var(--font-size-base)*.5) 0;min-height:2.5em}
+#owned-optics-v4 .ov-motion{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--font-size-base)*.75)}
+#owned-optics-v4 .ov-note{margin-top:calc(var(--font-size-base)*.5)}
+@media(max-width:460px){#owned-optics-v4 .ov-stage{height:350px}#owned-optics-v4 .ov-label{max-width:145px}#owned-optics-v4 .ov-motion{gap:calc(var(--font-size-base)*.5)}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('owned-optics-v4'),q=s=>root.querySelector(s),canvas=q('canvas'),stage=q('.ov-stage'),loading=q('.ov-load');
+if(!window.THREE){loading.textContent='3D 표시를 불러오지 못했습니다.';return;}
+const T=window.THREE;
+let renderer;try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});}catch(e){loading.textContent='이 환경에서는 3D 표시를 시작하지 못했습니다.';return;}
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.outputColorSpace=T.SRGBColorSpace;
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-180,180,140,-140,.1,2500);
+scene.add(new T.AmbientLight(new T.Color(1,1,1),1.8));
+const light=new T.DirectionalLight(new T.Color(1,1,1),2.3);light.position.set(-250,400,350);scene.add(light);
+const pan=new T.Group();pan.position.y=48;scene.add(pan);
+const tilt=new T.Group();tilt.position.y=44;pan.add(tilt);
+const finePan=new T.Group();finePan.position.set(23,28,0);tilt.add(finePan);
+const fineTilt=new T.Group();fineTilt.position.set(0,13,0);finePan.add(fineTilt);
+const meta={
+base:{name:'목재 베이스',status:'owned',detail:'보유 · 목재를 가공해 베이스로 사용. 크기와 두께는 아직 확정 전.',parent:scene,exp:[0,0,0]},
+pi:{name:'Raspberry Pi 3',status:'owned',detail:'보유 · 바닥에 고정하여 머리가 가벼워지도록 배치. 실제 보드 모델·포트는 확인 필요.',parent:scene,exp:[-35,0,28]},
+pca:{name:'PCA9685',status:'owned',detail:'보유 · 고정부에서 서보 4개에 제어 신호 제공. 서보 전원 자체를 만드는 부품은 아님.',parent:scene,exp:[25,0,-25]},
+panmotor:{name:'공통 좌우 Hitec',status:'owned',detail:'보유 · 큰 Hitec 2개 중 1개를 공통 팬 후보로 배정. 정확한 모델·부하 성능 미확인.',parent:scene,exp:[0,20,0]},
+tiltmotor:{name:'공통 상하 Hitec',status:'owned',detail:'보유 · 나머지 Hitec를 공통 틸트 후보로 배정. 머리 무게중심과 지지 구조가 중요.',parent:pan,exp:[-30,25,0]},
+frame:{name:'① 공통 받침·U자 틀',status:'build',detail:'제작·확보 필요 · 받침판과 U자 지지 프레임. 보유 결합 부품의 재사용 가능성 확인 후 치수 결정.',parent:pan,exp:[0,18,-15]},
+support:{name:'② 반대편 지지축',status:'check',detail:'확인 필요 · 틸트 반대편을 받치는 축·부싱 또는 베어링. 키트에 포함되면 별도 구매 불필요.',parent:pan,exp:[25,24,0]},
+plate:{name:'③ 머리판·카메라 고정판',status:'build',detail:'제작·확보 필요 · 얇은 머리판과 카메라 고정면. 장착홀은 지급 카메라 실측 후 가공.',parent:tilt,exp:[0,42,0]},
+camera:{name:'지급 카메라',status:'owned',detail:'보유 · 공통 머리와 함께 움직이는 카메라. 형상은 예시이며 지급 모델과 크기는 미확인.',parent:tilt,exp:[-15,48,15]},
+mpan:{name:'레이저 좌우 MG90S',status:'owned',detail:'보유 · MG90S 4개 중 1개. 레이저 상대 좌우 보정 후보. 실제 미세 움직임의 반복성은 시험 필요.',parent:tilt,exp:[16,48,0]},
+mtilt:{name:'레이저 상하 MG90S',status:'owned',detail:'보유 · MG90S 4개 중 1개. 상대 상하 보정 후보. 나머지 MG90S 2개는 예비로 둠.',parent:finePan,exp:[30,60,0]},
+microframe:{name:'④ 소형 팬틸트 기구',status:'check',detail:'확인 필요 · 보유한 카메라 결합 부품이 이 기구일 수 있음. MG90S 몸체·혼 규격과 맞아야 함.',parent:finePan,exp:[12,58,-15]},
+holder:{name:'⑤ 레이저 홀더',status:'build',detail:'제작·확보 필요 · 모듈을 고정하는 클램프. 레이저 외경을 재고 제작하거나 맞는 제품 확보.',parent:fineTilt,exp:[10,74,0]},
+laser:{name:'레이저 모듈',status:'owned',detail:'보유 · 작은 원통 형태의 예시. 실제 외경·전압·출력·제어 입력은 미확인.',parent:fineTilt,exp:[10,80,25]},
+fasteners:{name:'⑥ 나사·스페이서',status:'check',detail:'확인 필요 · 장착 나사·너트·스페이서. 서보 혼은 사진에 있어 중복 구매하지 않음.',parent:scene,exp:[-25,18,0]},
+power:{name:'보유 전원 장치',status:'owned',detail:'보유 · 어댑터와 브레드보드 전원 모듈은 있음. OUTPUT 전압·전류와 서보 동시 구동 적합성은 미확인. 외형은 예시.',parent:scene,exp:[35,0,0]},
+distribution:{name:'⑦ 서보 배전·용량 확인',status:'check',detail:'확인 필요 · 전원은 이미 보유. 서보용 변환·배전 부품의 추가 필요 여부는 기존 정격 확인 뒤 결정. 구매 확정 아님.',parent:scene,exp:[30,10,0]},
+switcher:{name:'⑧ 출력 제어·차단',status:'check',detail:'확인 필요 · 레이저 제어 입력 유무에 따라 스위칭 부품 필요 여부 결정. 물리 차단 스위치 확보 여부도 확인.',parent:scene,exp:[35,12,22]},
+cable:{name:'케이블 여유·고정',status:'check',detail:'확인 필요 · 보유 케이블 길이와 회전 여유 확인. 부족할 때만 연장선·고정부품 준비.',parent:scene,exp:[0,10,-25]}
+};
+const groups={},items=[];let colors;
+function token(name){const s=document.createElement('span');s.style.color='var('+name+')';root.appendChild(s);const c=getComputedStyle(s).color;s.remove();const c2=document.createElement('canvas');c2.width=c2.height=1;const ctx=c2.getContext('2d');ctx.fillStyle=c;ctx.fillRect(0,0,1,1);const a=ctx.getImageData(0,0,1,1).data;return new T.Color('rgb('+a[0]+','+a[1]+','+a[2]+')');}
+function palette(){colors={owned:token('--muted-foreground'),build:token('--blue'),check:token('--orange'),edge:token('--foreground'),bg:token('--background')};}
+palette();
+for(const [id,d] of Object.entries(meta)){const g=new T.Group();d.parent.add(g);groups[id]=g;const o=document.createElement('option');o.value=id;o.textContent=d.name+' · '+({owned:'보유',build:'준비',check:'확인'}[d.status]);q('#ov-part').appendChild(o);}
+function mesh(id,geom,pos,tone=0){const mat=new T.MeshStandardMaterial({color:colors[meta[id].status].clone().lerp(colors.bg,tone),roughness:.73,metalness:.14});const m=new T.Mesh(geom,mat);m.position.set(...pos);m.userData.id=id;groups[id].add(m);const edges=new T.LineSegments(new T.EdgesGeometry(geom,25),new T.LineBasicMaterial({color:colors.edge,transparent:true,opacity:.26}));m.add(edges);items.push({m,edges,id,tone});return m;}
+const box=(id,size,pos,tone=0)=>mesh(id,new T.BoxGeometry(...size),pos,tone);
+function cyl(id,r,h,pos,axis='y',tone=0){const g=new T.CylinderGeometry(r,r,h,36);if(axis==='x')g.rotateZ(Math.PI/2);if(axis==='z')g.rotateX(Math.PI/2);return mesh(id,g,pos,tone);}
+function ring(id,r,ri,h,pos,axis='y'){const s=new T.Shape();s.absarc(0,0,r,0,Math.PI*2,false);const hole=new T.Path();hole.absarc(0,0,ri,0,Math.PI*2,true);s.holes.push(hole);const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:24});g.translate(0,0,-h/2);if(axis==='y')g.rotateX(Math.PI/2);if(axis==='x')g.rotateY(Math.PI/2);return mesh(id,g,pos);}
+box('base',[190,8,145],[0,0,0],.22);
+box('pi',[56,3,40],[-57,11,38],.12);box('pi',[15,13,14],[-76,18,39]);box('pi',[18,8,12],[-56,16,51]);box('pi',[14,3,14],[-52,14,29]);
+box('pca',[48,3,22],[52,12,-44],.1);box('pca',[42,5,4],[52,15,-35]);box('pca',[10,7,8],[69,16,-47]);
+box('panmotor',[40,36,20],[0,26,0]);box('panmotor',[49,3,20],[0,40,0]);cyl('panmotor',8,5,[0,46,0]);
+box('frame',[105,4,65],[0,3,0]);box('frame',[5,48,38],[-47,29,0]);box('frame',[5,48,38],[47,29,0]);
+box('tiltmotor',[20,20,40],[-62,44,0]);box('tiltmotor',[23,3,47],[-62,53,0]);cyl('tiltmotor',8,8,[-48,44,0],'x');
+cyl('support',5,12,[47,44,0],'x');ring('support',9,5.2,4,[51,44,0],'x');
+box('plate',[84,3,48],[0,0,0]);box('plate',[30,28,3],[-21,16,19]);
+box('camera',[24,24,2],[-21,16,22],.1);cyl('camera',8,10,[-21,16,28],'z');cyl('camera',5.5,1,[-21,16,34],'z',.3);
+box('mpan',[23,24,12],[23,14,0]);cyl('mpan',5,4,[23,28,0]);
+box('microframe',[38,3,24],[2,2,0]);box('microframe',[3,22,21],[-13,13,0]);box('microframe',[3,22,21],[17,13,0]);
+box('mtilt',[12,23,23],[25,13,0]);cyl('mtilt',4,7,[16,13,0],'x');
+box('holder',[20,3,20],[0,-6,6]);ring('holder',6,3.1,7,[0,0,7],'z');
+cyl('laser',3,25,[0,0,15],'z');cyl('laser',2,1,[0,0,28],'z',.25);
+for(const x of [-76,-38])for(const z of [24,52]){cyl('fasteners',2.2,6,[x,7,z]);cyl('fasteners',3.2,1,[x,14,z]);}
+box('power',[42,18,37],[120,9,-30],.16);box('distribution',[26,4,18],[53,10,-9]);box('distribution',[28,7,9],[53,14,9]);
+box('switcher',[22,3,17],[54,11,33]);box('switcher',[12,10,10],[80,11,51]);
+const cableCurve=new T.CatmullRomCurve3([new T.Vector3(-27,14,-32),new T.Vector3(-22,40,-44),new T.Vector3(-14,75,-38),new T.Vector3(-16,103,-21)]);mesh('cable',new T.TubeGeometry(cableCurve,24,1.2,6,false),[0,0,0]);
+let state={mode:'assembled',part:'all',missing:false,view:'free',pan:0,tilt:0,fpan:0,ftilt:0},az=.64,el=.38,zoom=1,explode=0,anim=0;
+const labels={};for(const id of ['frame','plate','microframe','holder','distribution','switcher']){const e=document.createElement('div');e.className='ov-label text-small';e.textContent=meta[id].name;labels[id]=e;q('.ov-labels').appendChild(e);}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);const span=(w<460?350:265)+explode*125;camera.left=-span*w/h/2/zoom;camera.right=span*w/h/2/zoom;camera.top=span/2/zoom;camera.bottom=-span/2/zoom;camera.updateProjectionMatrix();const center=new T.Vector3(13,65+explode*25,0);camera.position.copy(center).add(new T.Vector3(650*Math.sin(az)*Math.cos(el),650*Math.sin(el),650*Math.cos(az)*Math.cos(el)));camera.lookAt(center);}
+function style(){for(const {m,edges,id,tone} of items){const fade=state.missing&&meta[id].status==='owned';m.material.color.copy(colors[meta[id].status]).lerp(colors.bg,tone);m.material.transparent=fade;m.material.opacity=fade?.13:1;m.material.depthWrite=!fade;m.material.needsUpdate=true;edges.material.opacity=fade?.08:.26;edges.material.color.copy(colors.edge);m.material.emissive.copy(colors[meta[id].status]);m.material.emissiveIntensity=state.part===id?.25:0;}}
+function positions(){for(const [id,d] of Object.entries(meta))groups[id].position.set(...d.exp.map(v=>v*explode));const r=Math.PI/180;pan.rotation.y=state.mode==='exploded'?0:state.pan*r;tilt.rotation.x=state.mode==='exploded'?0:state.tilt*r;finePan.rotation.y=state.mode==='exploded'?0:state.fpan*r;fineTilt.rotation.x=state.mode==='exploded'?0:state.ftilt*r;resize();}
+function draw(){scene.updateMatrixWorld(true);renderer.render(scene,camera);const w=stage.clientWidth,h=stage.clientHeight;const active=state.part==='all'?Object.keys(labels):[state.part];for(const [id,e] of Object.entries(labels)){e.hidden=!active.includes(id)||(w<460&&state.part==='all'&&!['frame','holder','distribution'].includes(id));if(e.hidden)continue;const v=new T.Box3().setFromObject(groups[id]).getCenter(new T.Vector3()).project(camera);const shifts={frame:[-100,23],plate:[-150,0],microframe:[20,8],holder:[12,-32],distribution:[10,18],switcher:[5,38]};const [dx,dy]=shifts[id];e.style.left=Math.max(0,Math.min(w-e.offsetWidth,(v.x*.5+.5)*w+dx))+'px';e.style.top=Math.max(0,Math.min(h-22,(-v.y*.5+.5)*h+dy))+'px';}}
+function ui(){root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode)));q('#ov-part').value=state.part;q('#ov-view').value=state.view;q('#ov-missing').checked=state.missing;q('.ov-detail').textContent=state.part==='all'?'공통 2축 + 레이저 상대 2축 · 보유 서보 6개 중 4개 사용 후보':meta[state.part].detail;for(const k of ['pan','tilt','fpan','ftilt']){q('#ov-'+k).value=state[k];q('#ov-'+k).disabled=state.mode==='exploded';}}
+function save(){window.openai?.setWidgetState?.({modelContent:{visualization:'owned-optics-v4',...state},privateContent:{az,el,zoom}}).catch(()=>{});}
+function mode(m,animate=true){state.mode=m;ui();style();cancelAnimationFrame(anim);const start=performance.now(),from=explode,to=m==='exploded'?1:0,duration=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches?350:0;function tick(t){const a=duration?Math.min(1,(t-start)/duration):1;explode=from+(to-from)*(a*a*(3-2*a));positions();draw();if(a<1)anim=requestAnimationFrame(tick);}tick(start);}
+function view(v){state.view=v;zoom=1;if(v==='front'){az=0;el=0;}else if(v==='side'){az=Math.PI/2;el=.08;}else if(v==='top'){az=0;el=1.57;}else{az=.64;el=.38;}ui();resize();draw();}
+root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode(b.dataset.mode);save();});
+q('#ov-part').onchange=e=>{state.part=e.target.value;ui();style();draw();save();};q('#ov-view').onchange=e=>{view(e.target.value);save();};q('#ov-missing').onchange=e=>{state.missing=e.target.checked;style();draw();save();};
+for(const k of ['pan','tilt','fpan','ftilt']){q('#ov-'+k).oninput=e=>{state[k]=Number(e.target.value);positions();draw();};q('#ov-'+k).onchange=save;}
+let drag=null;canvas.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY};canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;az-=(e.clientX-drag.x)*.009;el=Math.max(-.15,Math.min(1.5,el+(e.clientY-drag.y)*.008));drag.x=e.clientX;drag.y=e.clientY;state.view='free';q('#ov-view').value='free';resize();draw();};canvas.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5){const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);const candidates=items.filter(x=>!state.missing||meta[x.id].status!=='owned').map(x=>x.m);const hits=ray.intersectObjects(candidates,false);if(hits.length){state.part=hits[0].object.userData.id;ui();style();draw();}}drag=null;save();};canvas.onpointercancel=()=>drag=null;
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.65,Math.min(2.2,zoom*Math.exp(-e.deltaY*.001)));resize();draw();},{passive:false});
+function restore(raw){const s=raw?.modelContent??raw;if(s?.visualization!=='owned-optics-v4')return;if(meta[s.part]||s.part==='all')state.part=s.part;state.missing=!!s.missing;for(const k of ['pan','tilt','fpan','ftilt']){const lim=k==='pan'?30:k==='tilt'?20:15;state[k]=Math.max(-lim,Math.min(lim,Number(s[k])||0));}view(['front','side','top'].includes(s.view)?s.view:'free');const p=raw?.privateContent;if(p&&Number.isFinite(p.az)&&Number.isFinite(p.el)){az=p.az;el=Math.max(-.15,Math.min(1.57,p.el));zoom=Math.max(.65,Math.min(2.2,Number(p.zoom)||1));}mode(s.mode==='exploded'?'exploded':'assembled',false);}
+new ResizeObserver(()=>{resize();draw();}).observe(stage);new MutationObserver(()=>{palette();style();draw();}).observe(document.documentElement,{attributes:true,attributeFilter:['class','style','data-theme']});window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState);});mode('assembled',false);restore(window.openai?.widgetState);loading.hidden=true;root.dataset.ready='true';
+})();
+</script>
