@@ -1,27 +1,31 @@
-# Handoff: 착수 — 규칙 파일 채우기와 첫 센서 로그
+# Handoff: 초기 준비 후 부품과 카메라 환경 확인
 
-**Last session close**: <YYYY-MM-DD HH:MM> (commit <sha>)   ← `date` 와 `git log -1` 로 실측해 적음
-**상태**: ready
+**상태**: 초기 준비 결과 검토 대기. 공식 세션 종료 기록 아님.
+**기록 시각**: 2026-11-20 17:17:01 +0900
+**실물 상태**: 이 세션에서는 하드웨어에 연결하거나 구동하지 않음.
 
-## 세션 시작의 순서
-1. `git pull` → `git log --oneline <위 sha>..HEAD` 로 지난 세션 이후 커밋을 **전부** 확인 (노트북 · Pi 양쪽 커밋 포함)
-2. 이 파일 정독 → 「다음 작업 시퀀스」 를 계획으로 보고 → 학생 승인 후 착수
+## 다음 세션 시작
+1. remote가 연결되어 있으면 pull하고 git log로 현재 이력을 확인함.
+2. 이 파일과 AGENTS.md를 읽고 아래 단일 순서의 작업 계획을 보고함.
+3. 학생이 계획을 승인한 뒤 진행함.
 
-## 다음 작업 시퀀스 (단일)
-1. `AGENTS.md` §0 프로젝트 개요를 채우고 §8 에 주제 규칙 (`topics/`) 을 붙여 넣음 → `rules: fill in project overview and topic rules`
-2. 쓰는 에이전트 도구가 `AGENTS.md` 를 읽는지 확인함 (README 의 「규칙 적재 확인」)
-3. Pi: Raspberry Pi OS 64-bit 설치 · SSH · 사용자 그룹 (`gpio` `i2c` `video`) 확인 · 저장소 clone
-4. 센서 1 개를 읽어 `logs/` 에 CSV 로 저장하고 `tools/check_log.py` 를 통과시킴
+## 다음 작업 시퀀스
+1. 학생이 제공하는 부품 사진·수량·전원 표기를 hardware-inventory.csv와 대조함.
+2. 지급 카메라 모델과 Pi의 OS·연결 상태를 확인함. 모터·레이저 출력은 하지 않음.
+3. 카메라 관측과 CSV 기록의 첫 계획을 제시하고 승인받음.
+4. 승인 후 카메라 기록 코드를 구현하고 학생이 실제 영상·로그를 제공함.
+5. 결과를 보고하고 다음 단계 승인을 받음.
 
-## 핵심 진입점
-- `AGENTS.md` — 규칙 원본 · `docs/meeting-notes/TEMPLATE.md` — 회의록 틀 · `logs/experiments/TEMPLATE.md` — 실험 기록 틀
+## 확정
+- 발사부 제외, 움직이는 카메라와 B 배치, Pi 4·PCA9685 기준임. 학생의 기존 대화 선택이며 정확한 입력 시각은 미확인임.
+- 새 비공개 GitHub 저장소는 학생이 이번 준비 세션에서 승인함.
+- 공식 마감은 미확정이며 학생이 12월 15일 전후라고 설명함.
 
-## 확정 (재론 불요)
-- (아직 없음. 형식: `<결정> — 결정자 · YYYY-MM-DD HH:MM · 회의록 경로`)
+## 학생 검토 필요
+- docs/project-intent.md는 AI가 다듬은 1인칭 초안임.
+- 모델·수량·전원·각도 한계는 실물 확인이 필요함.
+- 학생의 실제 검토와 실험은 아직 수행되었다고 기록하지 않음.
 
-## 미결 (결정할 사람)
-- 커밋 trailer (`Assisted-by:`) 사용 여부 — 학생
-- 커밋 메시지 언어 (영어 / 한국어) — 학생
-
-## 환경 유의
-- Pi 접속 정보 (IP · 계정) 는 `.env` 에만 둠. 커밋하지 않음
+## 진입점
+- README.md / docs/project-guide.md / docs/hardware-inventory.csv / docs/metrics.md
+- docs/meeting-notes/2026-11-20-1710-bootstrap.md — 초기 준비 초안

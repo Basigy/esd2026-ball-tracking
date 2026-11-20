@@ -22,3 +22,14 @@ Thumbs.db
 *.h264
 *.mkv
 logs/raw/
+
+# Local credentials, private captures and model weights
+.env.*
+*.pem
+*.key
+*.pt
+*.onnx
+*.engine
+private/
+.local/
+*.log
