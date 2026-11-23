@@ -8,6 +8,8 @@
 
 [지금 할 일 체크리스트](docs/student-next-actions.md)에 학생의 촬영·부품·Pi 확인과 에이전트의 분석 작업을 적음. [연속 영상 시험](logs/experiments/2026-11-23-continuous-preview.md)에 가벼운 NCNN 실행 경로와 방해 물체 오검출을 기록함.
 
+[카메라 관측대 조립 순서](docs/camera-assembly.md)에 프레임을 맞춰보는 단계부터 목재 배치, 영상 확인, 한 축씩 시험하는 순서와 완료 기준을 둠.
+
 ## 처음 읽을 문서
 
 1. [프로젝트를 쉽게 이해하기와 완성 일정](docs/project-guide.md)
