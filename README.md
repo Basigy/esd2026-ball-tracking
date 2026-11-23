@@ -4,7 +4,7 @@
 
 **현재 상태: 영상 입력과 공 검출 기본형 구현. Mac에서 합성 영상과 녹화 파일 경로를 검증함. Pi 3의 카메라와 실물 성능은 검증 전임.**
 
-학생이 제안한 YOLO26n을 Mac에 설치함. [YOLO·HSV 비교](docs/yolo-quickstart.md)에서 사진과 녹화 영상에 두 방식을 나란히 적용할 수 있음.
+학생이 제안한 YOLO를 HSV와 SSDLite 등과 비교함. [실험 결과](logs/experiments/2026-11-23-detector-screening.md)에 성공·오검출·실패 조건을 정리함. Mac에서 준비한 YOLO26n NCNN 320을 첫 Pi 후보로 추천함. [재현과 실행 방법](docs/yolo-quickstart.md)
 
 ## 처음 읽을 문서
 

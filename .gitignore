@@ -29,6 +29,7 @@ logs/raw/
 *.pem
 *.key
 *.pt
+*.pth
 *.onnx
 *.engine
 private/

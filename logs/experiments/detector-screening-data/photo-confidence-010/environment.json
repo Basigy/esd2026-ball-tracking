@@ -1,0 +1,59 @@
+{
+  "image_hashes": {
+    "tennis-ball-cc0.jpg": "b66aeefb659cccf6058666695d649627328701c626526c1c73587bc46063297b",
+    "tennis-ball-fcb981.jpg": "aa55fa1c177763aface6f8713d33931acda1d04155b7ce1d1bc2eb078e91f62b",
+    "tennis-ball-ground.jpg": "68c9d3c6c7a38e2f107b01f2f33d1eb64916efed4575635a81f018e33ad64e5e",
+    "tennis-ball-court.jpg": "53351164d33b44e075080ef374408fd55cd80e0bdfe12676cfb27ddb3dab7314",
+    "tennis-ball-hand.jpg": "56a2df6ba5dc68cee21ca0a07a3a10d341f294c3360b81225ed3ee6ccc4720a2",
+    "tennis-ball-type.jpg": "1da273f9d1b8b82e7439d3b48163758c39c0ade0411609e452ee72b276710855",
+    "lime.jpg": "859343bbcf1954ac4751382a2ad143eb4549d971af3d0847c27ca6e03dcebf6e",
+    "pickleballs.jpg": "f0b515ebabb943a4c340ebd265407df48b50b025e927c5a31bb72a18ef2f4cd2"
+  },
+  "weights_hashes": {
+    "yolo26n.pt": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+    "yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+    "ssdlite320_mobilenet_v3_large_coco-a79551df.pth": "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2"
+  },
+  "repeats": 1,
+  "cases_per_repeat": 32,
+  "confidence": 0.1,
+  "cpu_threads_requested": 1,
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "versions": {
+    "python": "3.12.10",
+    "opencv": "5.1.0",
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "ultralytics": "8.4.216"
+  },
+  "median_p95_ms": {
+    "SSDLite-320": [
+      85.95043746754527,
+      89.96748512145132
+    ],
+    "HSV-size": [
+      0.22070808336138725,
+      1.1915835551917553
+    ],
+    "YOLO26n-640": [
+      30.800436856225133,
+      45.89633352588861
+    ],
+    "HSV-wide": [
+      0.24183327332139015,
+      1.1239606887102127
+    ],
+    "HSV-original": [
+      0.23950007744133472,
+      1.1600464349612594
+    ],
+    "YOLO11n-320": [
+      11.244104010984302,
+      12.473489693365991
+    ],
+    "YOLO26n-320": [
+      11.43604121170938,
+      13.568235351704061
+    ]
+  }
+}

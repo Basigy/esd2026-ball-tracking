@@ -1,0 +1,10 @@
+[
+  {"file":"tennis-ball-cc0.jpg","split":"dev","height_320":213,"ball":[149,110,130],"source":"https://commons.wikimedia.org/wiki/File:Tennis_ball_closeup.jpg"},
+  {"file":"tennis-ball-fcb981.jpg","split":"dev","height_320":318,"ball":[156,164,261],"source":"https://commons.wikimedia.org/wiki/File:Tennis_ball_01.jpg"},
+  {"file":"tennis-ball-ground.jpg","split":"dev","height_320":240,"ball":[134,134,96],"source":"https://commons.wikimedia.org/wiki/File:Tennis_ball_on_ground.jpg"},
+  {"file":"tennis-ball-court.jpg","split":"check","height_320":210,"ball":[110,147,42],"source":"https://commons.wikimedia.org/wiki/File:Tennis_ball_on_tennis_court_20170619.jpg"},
+  {"file":"tennis-ball-hand.jpg","split":"check","height_320":250,"ball":[113,114,144],"source":"https://commons.wikimedia.org/wiki/File:Tennis_ball_in_hand_-_2011_Japan_Open.jpg"},
+  {"file":"tennis-ball-type.jpg","split":"check","height_320":320,"ball":[161,160,153],"source":"https://commons.wikimedia.org/wiki/File:A_type_of_tennis_ball.jpg"},
+  {"file":"lime.jpg","split":"check","height_320":240,"ball":null,"source":"https://commons.wikimedia.org/wiki/File:Lime.JPG"},
+  {"file":"pickleballs.jpg","split":"check","height_320":180,"ball":null,"source":"https://commons.wikimedia.org/wiki/File:Pickleballs.jpg"}
+]

@@ -15,6 +15,9 @@ from .ball import HsvBallDetector, HsvConfig
 from .observe import cv2, opencv_frames, resize_for_detection
 
 
+NCNN_EXPORT_FILES = ("model.ncnn.param", "model.ncnn.bin", "metadata.yaml")
+
+
 @contextmanager
 def file_frames(args):
     if args.image:
@@ -58,6 +61,15 @@ def compare(args):
     except ImportError as exc:
         raise RuntimeError("Install requirements-yolo.txt in the optional YOLO environment") from exc
     ultralytics.settings.update({"sync": False})
+    if args.weights.is_dir():
+        from ultralytics.utils import YAML
+
+        metadata = YAML.load(args.weights / "metadata.yaml")
+        if list(metadata.get("imgsz", [])) != [args.imgsz, args.imgsz]:
+            raise ValueError("NCNN image size is fixed at export. Match --imgsz to the export.")
+        model_files = [args.weights / filename for filename in NCNN_EXPORT_FILES]
+    else:
+        model_files = [args.weights]
     model = ultralytics.YOLO(str(args.weights), task="detect")
     matching = [index for index, name in model.names.items() if name == "sports ball"]
     if len(matching) != 1:
@@ -123,13 +135,13 @@ def compare(args):
     count = counts["frames"]
     if count == 0:
         raise ValueError("No frames were decoded")
-    with args.weights.open("rb") as stream:
-        weights_hash = sha256(stream.read()).hexdigest()
+    model_hashes = {path.name: sha256(path.read_bytes()).hexdigest() for path in model_files}
     summary = {
         **counts,
         "input": (args.image or args.video).name,
         "weights": args.weights.name,
-        "weights_sha256": weights_hash,
+        "weights_sha256": model_hashes.get(args.weights.name),
+        "model_files_sha256": model_hashes,
         "device": "cpu",
         "imgsz": args.imgsz,
         "confidence": args.confidence,
@@ -151,7 +163,8 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--image", type=Path)
     inputs.add_argument("--video", type=Path)
-    parser.add_argument("--weights", type=Path, required=True, help="Trusted local COCO .pt weights")
+    parser.add_argument("--weights", type=Path, required=True,
+                        help="Trusted local COCO .pt weights or an NCNN export directory")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--frames", type=int, help="Maximum frame count")
     parser.add_argument("--imgsz", type=int, default=320)
@@ -159,8 +172,11 @@ def main():
     args = parser.parse_args()
     if not (args.image or args.video).is_file():
         parser.error("Input must be a local file")
-    if args.weights.suffix != ".pt" or not args.weights.is_file():
-        parser.error("--weights must be an existing local .pt file")
+    if args.weights.is_dir():
+        if not all((args.weights / filename).is_file() for filename in NCNN_EXPORT_FILES):
+            parser.error("--weights directory must contain an NCNN model and metadata")
+    elif args.weights.suffix != ".pt" or not args.weights.is_file():
+        parser.error("--weights must be an existing local .pt file or NCNN export directory")
     if args.frames is not None and args.frames < 1:
         parser.error("--frames must be positive")
     if not 0 < args.confidence <= 1 or args.imgsz < 32 or args.imgsz % 32:

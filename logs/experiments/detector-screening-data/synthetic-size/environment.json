@@ -1,0 +1,77 @@
+{
+  "image_hashes": {
+    "tennis-ball-ground-scene0-d08.png": "7121cc134baf33ce53e8a81efdae920df4528fb24e3d78ae27132e0adadd0d1c",
+    "tennis-ball-ground-scene0-d16.png": "2383d168fdfc0cd16af7925286470903308f89d46d87f63c8fc64dbe4d14b682",
+    "tennis-ball-ground-scene0-d24.png": "e2627e56eb3f169548b72d3caaa829eb058be8886416ab8b2603e339cec45fd2",
+    "tennis-ball-ground-scene0-d40.png": "4f98b6e6812422c194ec966ba08a42313fd9817195e1298222e1c0b657db49cc",
+    "tennis-ball-ground-scene0-d64.png": "31df6a54a1f48a7671ee251242a6b9c471c01fd45afb607fd2f521111c7af2b9",
+    "tennis-ball-ground-scene1-d08.png": "cf706ebca77f1598800b0b3587c263bd694c07f9aadf5afcc87859a8bfd5ff47",
+    "tennis-ball-ground-scene1-d16.png": "40e5b154f13bd7491f37fcc2d3adddd7c593b0eb61744cd87aaee95f2df6acfb",
+    "tennis-ball-ground-scene1-d24.png": "4ff11891306b6f9d9ecebeb6bd7248af132fee0995162e6fb9693ac5d1060f2d",
+    "tennis-ball-ground-scene1-d40.png": "de74d4deabe60cb28f5fa91be99cca967ea102eb7190500964ff7ace8f350181",
+    "tennis-ball-ground-scene1-d64.png": "1f0f6e3ae9982e9aae1a62fdd4b30550a750b138f2ca9e68a249583c33ed9c99",
+    "tennis-ball-type-scene0-d08.png": "e1fbaf56c66f300610da30c5f5f493e4e8dc99414d98c688038b9d58904a14f6",
+    "tennis-ball-type-scene0-d16.png": "c7a315a222b1b89e8c71683d3169e1dc071c690245e79d1332675c602c9fb8c1",
+    "tennis-ball-type-scene0-d24.png": "3a58d16c1c667f22794f96aa582d582646c46f7e172ac7954b229b0da59191d5",
+    "tennis-ball-type-scene0-d40.png": "b41a1122b7a2dedb749f7850f7ad323043cc6ec86258832620d42652d5916bd7",
+    "tennis-ball-type-scene0-d64.png": "441ec8d60a68409824b170e560a7338d2dbe5a4db98e28f7fe62d2f44d446040",
+    "tennis-ball-type-scene1-d08.png": "89bdd30bd9105b68737ef9c037fd30f15acdd30c5a317969624b6290e8a2036a",
+    "tennis-ball-type-scene1-d16.png": "6f5ca9938a97c54f7ea05a8cfbc2038229b4f8d765f249fffdc1cc652408f66c",
+    "tennis-ball-type-scene1-d24.png": "bf357bfdae8fda1e8f8dbd7bfd4130bc4ac8e2b3418a736bcafc6529335f5c2b",
+    "tennis-ball-type-scene1-d40.png": "2529d3cd0cf08c5dacf52f85ddfd9d85fa23e9359019a591ddb676f112c7a058",
+    "tennis-ball-type-scene1-d64.png": "24a8571e0774414c70faf72f5ad0fb4b0fa439a4ee6f1a7fcc624ed36b570c69"
+  },
+  "weights_hashes": {
+    "yolo26n.pt": "9b09cc8bf347f0fc8a5f7657480587f25db09b34bf33b0652110fb03a8ad4fef",
+    "yolo11n.pt": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+    "ssdlite320_mobilenet_v3_large_coco-a79551df.pth": "a79551df90c79834bcd3bb3845ef9d966b5449a3a9b2833ae8404778ca5d65d2",
+    "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+    "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159"
+  },
+  "repeats": 1,
+  "cases_per_repeat": 20,
+  "confidence": 0.25,
+  "cpu_threads_requested": 1,
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "versions": {
+    "python": "3.12.10",
+    "opencv": "5.1.0",
+    "torch": "2.15.0",
+    "torchvision": "0.29.2",
+    "ultralytics": "8.4.216"
+  },
+  "median_p95_ms": {
+    "YOLO26n-640": [
+      29.832917265594006,
+      32.92918528895825
+    ],
+    "SSDLite-320": [
+      88.83416699245572,
+      92.4500857712701
+    ],
+    "HSV-original": [
+      0.11431262828409672,
+      0.17315859440714124
+    ],
+    "YOLO11n-320": [
+      11.820938205346465,
+      12.484741909429431
+    ],
+    "YOLO26n-NCNN-320": [
+      3.7021038588136435,
+      4.425622918643057
+    ],
+    "HSV-size": [
+      0.10918756015598774,
+      0.18862343858927494
+    ],
+    "HSV-wide": [
+      0.1358755398541689,
+      0.2169110113754869
+    ],
+    "YOLO26n-320": [
+      11.482270434498787,
+      12.877114536240697
+    ]
+  }
+}
