@@ -1,0 +1,555 @@
+{
+  "video_frames": 180,
+  "model_bin_bytes": {
+    "fp32": 9661336,
+    "fp16": 4861016
+  },
+  "repeated_runs": {
+    "fp32-t1": [
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 1,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 8.897579386312929,
+        "peak_rss_mib": 124.46875,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 1,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 1,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 8.307475224137306,
+        "peak_rss_mib": 114.234375,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 2,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 1,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 8.036747711917592,
+        "peak_rss_mib": 112.28125,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 3,
+        "max_center_shift_px": 0.0
+      }
+    ],
+    "fp32-t2": [
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 4.732482326734397,
+        "peak_rss_mib": 112.453125,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 1,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 4.744872194714844,
+        "peak_rss_mib": 114.0,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 2,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 4.779578481490414,
+        "peak_rss_mib": 112.296875,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 3,
+        "max_center_shift_px": 0.0
+      }
+    ],
+    "fp32-t4": [
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 4,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 3.198963502008054,
+        "peak_rss_mib": 99.90625,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 1,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 4,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 3.191085604743825,
+        "peak_rss_mib": 113.078125,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 2,
+        "max_center_shift_px": 0.0
+      },
+      {
+        "profile": "pi3-first.json",
+        "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+        "threads": 4,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "mean_yolo_ms": 3.165023618688186,
+        "peak_rss_mib": 103.75,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 3,
+        "max_center_shift_px": 0.0
+      }
+    ],
+    "fp16-t2": [
+      {
+        "profile": "ncnn-fp16-trial.json",
+        "profile_sha256": "2bb671cc2d6f65735eca2ac5e321592cedeb6dd1c343a23159cde2120898b376",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "f654cc9d1663b92bc50bbe067ea65c7f680ec4b1d2b42e004bdbf5baa25c604b",
+          "metadata.yaml": "b6dd9f026fe8bd816174875745f7c66a4d62650f4ea52a99abb00f5b6ded6be0"
+        },
+        "mean_yolo_ms": 4.851231718849805,
+        "peak_rss_mib": 113.296875,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 1,
+        "max_center_shift_px": 0.375
+      },
+      {
+        "profile": "ncnn-fp16-trial.json",
+        "profile_sha256": "2bb671cc2d6f65735eca2ac5e321592cedeb6dd1c343a23159cde2120898b376",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "f654cc9d1663b92bc50bbe067ea65c7f680ec4b1d2b42e004bdbf5baa25c604b",
+          "metadata.yaml": "b6dd9f026fe8bd816174875745f7c66a4d62650f4ea52a99abb00f5b6ded6be0"
+        },
+        "mean_yolo_ms": 4.80450255692833,
+        "peak_rss_mib": 116.5,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 2,
+        "max_center_shift_px": 0.375
+      },
+      {
+        "profile": "ncnn-fp16-trial.json",
+        "profile_sha256": "2bb671cc2d6f65735eca2ac5e321592cedeb6dd1c343a23159cde2120898b376",
+        "threads": 2,
+        "confidence": 0.25,
+        "input_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "f654cc9d1663b92bc50bbe067ea65c7f680ec4b1d2b42e004bdbf5baa25c604b",
+          "metadata.yaml": "b6dd9f026fe8bd816174875745f7c66a4d62650f4ea52a99abb00f5b6ded6be0"
+        },
+        "mean_yolo_ms": 4.856469220895734,
+        "peak_rss_mib": 113.75,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "ncnn": "1.0.20261020",
+        "rep": 3,
+        "max_center_shift_px": 0.375
+      }
+    ]
+  },
+  "threshold_outcomes": {
+    "0.25": {
+      "empty": {
+        "clear": 20
+      },
+      "moving": {
+        "hit": 30
+      },
+      "hidden": {
+        "clear": 20
+      },
+      "return": {
+        "hit": 30
+      },
+      "distractor": {
+        "false_positive": 20
+      },
+      "dim": {
+        "hit": 30
+      },
+      "blur": {
+        "hit": 30
+      }
+    },
+    "0.50": {
+      "empty": {
+        "clear": 20
+      },
+      "moving": {
+        "hit": 30
+      },
+      "hidden": {
+        "clear": 20
+      },
+      "return": {
+        "hit": 30
+      },
+      "distractor": {
+        "false_positive": 20
+      },
+      "dim": {
+        "hit": 30
+      },
+      "blur": {
+        "hit": 30
+      }
+    },
+    "0.85": {
+      "empty": {
+        "clear": 20
+      },
+      "moving": {
+        "hit": 30
+      },
+      "hidden": {
+        "clear": 20
+      },
+      "return": {
+        "hit": 30
+      },
+      "distractor": {
+        "clear": 20
+      },
+      "dim": {
+        "hit": 30
+      },
+      "blur": {
+        "miss": 17,
+        "hit": 13
+      }
+    }
+  },
+  "photo_parity": [
+    {
+      "sample": "lime",
+      "condition": "blur",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "lime",
+      "condition": "dim",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "lime",
+      "condition": "original",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "lime",
+      "condition": "small",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "pickleballs",
+      "condition": "blur",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "pickleballs",
+      "condition": "dim",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "pickleballs",
+      "condition": "original",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "pickleballs",
+      "condition": "small",
+      "fp32": "true_negative",
+      "fp16": "true_negative",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-cc0",
+      "condition": "blur",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-cc0",
+      "condition": "dim",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-cc0",
+      "condition": "original",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-cc0",
+      "condition": "small",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-court",
+      "condition": "blur",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.0625
+    },
+    {
+      "sample": "tennis-ball-court",
+      "condition": "dim",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.0
+    },
+    {
+      "sample": "tennis-ball-court",
+      "condition": "original",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.1767766952966369
+    },
+    {
+      "sample": "tennis-ball-court",
+      "condition": "small",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.125
+    },
+    {
+      "sample": "tennis-ball-fcb981",
+      "condition": "blur",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-fcb981",
+      "condition": "dim",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-fcb981",
+      "condition": "original",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-fcb981",
+      "condition": "small",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-ground",
+      "condition": "blur",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.1767766952966369
+    },
+    {
+      "sample": "tennis-ball-ground",
+      "condition": "dim",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.0
+    },
+    {
+      "sample": "tennis-ball-ground",
+      "condition": "original",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.25
+    },
+    {
+      "sample": "tennis-ball-ground",
+      "condition": "small",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.0
+    },
+    {
+      "sample": "tennis-ball-hand",
+      "condition": "blur",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-hand",
+      "condition": "dim",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-hand",
+      "condition": "original",
+      "fp32": "miss",
+      "fp16": "miss",
+      "center_shift_px": null
+    },
+    {
+      "sample": "tennis-ball-hand",
+      "condition": "small",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.0
+    },
+    {
+      "sample": "tennis-ball-type",
+      "condition": "blur",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.673145600891813
+    },
+    {
+      "sample": "tennis-ball-type",
+      "condition": "dim",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.39528470752104744
+    },
+    {
+      "sample": "tennis-ball-type",
+      "condition": "original",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.125
+    },
+    {
+      "sample": "tennis-ball-type",
+      "condition": "small",
+      "fp32": "hit",
+      "fp16": "hit",
+      "center_shift_px": 0.125
+    }
+  ]
+}

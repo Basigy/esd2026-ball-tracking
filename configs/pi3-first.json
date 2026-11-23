@@ -1,0 +1,12 @@
+{
+  "weights": ".local/models/yolo26n_ncnn_model",
+  "imgsz": 320,
+  "confidence": 0.25,
+  "native_ncnn": true,
+  "threads": 2,
+  "model_files_sha256": {
+    "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+    "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+    "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+  }
+}

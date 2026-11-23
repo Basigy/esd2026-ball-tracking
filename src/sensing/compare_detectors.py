@@ -5,18 +5,16 @@ from contextlib import contextmanager
 import csv
 from dataclasses import asdict
 from functools import partial
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import platform
+import struct
 from time import perf_counter
 
 from .ball import HsvBallDetector, HsvConfig
 from .observe import cv2, opencv_frames, resize_for_detection
-
-
-NCNN_EXPORT_FILES = ("model.ncnn.param", "model.ncnn.bin", "metadata.yaml")
+from .run_profile import hash_file, model_hashes, resolve_settings
 
 
 @contextmanager
@@ -108,10 +106,42 @@ def peak_rss_mib():
     return max_rss / (1024 ** (2 if platform.system() == "Darwin" else 1))
 
 
-def compare(args):
+def describe_run(args, hashes):
+    return {
+        "input": (args.image or args.video).name,
+        "weights": args.weights.name,
+        "weights_sha256": hashes.get(args.weights.name),
+        "model_files_sha256": hashes,
+        "profile": args.profile.name if args.profile else None,
+        "profile_sha256": hash_file(args.profile) if args.profile else None,
+        "device": "cpu",
+        "imgsz": args.imgsz,
+        "confidence": args.confidence,
+        "frame_limit": args.frames,
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "python_bits": struct.calcsize("P") * 8,
+        "opencv": cv2.__version__,
+    }
+
+
+def preflight(args, details):
+    with file_frames(args) as frames:
+        frame = next(frames, None)
+        if frame is None:
+            raise ValueError("No frames were decoded. Check the input and codec.")
+        image = resize_for_detection(frame)
     predict, runtime = load_predictor(args)
-    model_files = ([args.weights / name for name in NCNN_EXPORT_FILES]
-                   if args.weights.is_dir() else [args.weights])
+    candidate, _ = predict(image)
+    report = {
+        **details, **runtime, "status": "ready", "first_frame_size": list(image.shape[1::-1]),
+        "first_frame_detected": candidate is not None,
+    }
+    print(json.dumps(report, indent=2))
+
+
+def compare(args, details):
+    predict, runtime = load_predictor(args)
     config = HsvConfig()
     detector = HsvBallDetector(config)
     fields = (
@@ -166,24 +196,14 @@ def compare(args):
     count = counts["frames"]
     if count == 0:
         raise ValueError("No frames were decoded")
-    model_hashes = {path.name: sha256(path.read_bytes()).hexdigest() for path in model_files}
     summary = {
-        **counts,
-        "input": (args.image or args.video).name,
-        "weights": args.weights.name,
-        "weights_sha256": model_hashes.get(args.weights.name),
-        "model_files_sha256": model_hashes,
-        "device": "cpu",
-        "imgsz": args.imgsz,
-        "confidence": args.confidence,
+        **details, **counts, **runtime,
+        "status": "complete",
+        "input_sha256": hash_file(args.image or args.video),
         "hsv_settings": asdict(config),
         "mean_hsv_ms": hsv_ms_sum / count,
         "mean_yolo_ms": yolo_ms_sum / count,
         "peak_rss_mib": peak_rss_mib(),
-        "platform": platform.platform(),
-        "python": platform.python_version(),
-        "opencv": cv2.__version__,
-        **runtime,
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Compared {count} frame(s). Results: {args.out}")
@@ -194,22 +214,27 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--image", type=Path)
     inputs.add_argument("--video", type=Path)
-    parser.add_argument("--weights", type=Path, required=True,
+    parser.add_argument("--weights", type=Path,
                         help="Trusted local COCO .pt weights or an NCNN export directory")
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--profile", type=Path, help="Versioned configuration and model checksums")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--preflight", action="store_true", help="Verify settings, model and one input frame")
     parser.add_argument("--frames", type=int, help="Maximum frame count")
-    parser.add_argument("--imgsz", type=int, default=320)
-    parser.add_argument("--confidence", type=float, default=0.25)
-    parser.add_argument("--native-ncnn", action="store_true", help="Use NCNN without PyTorch")
-    parser.add_argument("--threads", type=int, default=2, help="CPU threads for native NCNN")
+    parser.add_argument("--imgsz", type=int)
+    parser.add_argument("--confidence", type=float)
+    parser.add_argument("--native-ncnn", action=argparse.BooleanOptionalAction, help="Use NCNN without PyTorch")
+    parser.add_argument("--threads", type=int, help="CPU threads for native NCNN")
     args = parser.parse_args()
+    try:
+        expected_hashes = resolve_settings(args)
+    except (OSError, ValueError) as exc:
+        parser.error(f"Cannot load profile: {exc}")
     if not (args.image or args.video).is_file():
         parser.error("Input must be a local file")
-    if args.weights.is_dir():
-        if not all((args.weights / filename).is_file() for filename in NCNN_EXPORT_FILES):
-            parser.error("--weights directory must contain an NCNN model and metadata")
-    elif args.weights.suffix != ".pt" or not args.weights.is_file():
-        parser.error("--weights must be an existing local .pt file or NCNN export directory")
+    if args.weights is None:
+        parser.error("Specify --weights or --profile")
+    if args.preflight == (args.out is not None):
+        parser.error("Choose --preflight or an --out directory for the full run")
     if args.frames is not None and args.frames < 1:
         parser.error("--frames must be positive")
     if args.native_ncnn and (not args.weights.is_dir() or args.threads < 1):
@@ -217,7 +242,14 @@ def main():
     if not 0 < args.confidence <= 1 or args.imgsz < 32 or args.imgsz % 32:
         parser.error("Use confidence in (0, 1] and imgsz as a positive multiple of 32")
     try:
-        compare(args)
+        if args.out is not None and args.out.exists():
+            raise ValueError("Output directory already exists. Use a new --out path.")
+        hashes = model_hashes(args.weights, expected_hashes)
+        details = describe_run(args, hashes)
+        if args.preflight:
+            preflight(args, details)
+        else:
+            compare(args, details)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Comparison failed: {exc}\n")
 

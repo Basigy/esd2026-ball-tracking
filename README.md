@@ -10,6 +10,8 @@
 
 [카메라 관측대 조립 순서](docs/camera-assembly.md)에 프레임을 맞춰보는 단계부터 목재 배치, 영상 확인, 한 축씩 시험하는 순서와 완료 기준을 둠.
 
+[조립 전 실행과 문제 해결](docs/vision-runbook.md)에 첫 Pi용 프로필, FP16 시험 프로필, 모델 복사 검증과 영상 사전 확인 명령을 둠. [모델 설정 비교 결과](logs/experiments/2026-11-23-preassembly-tuning.md)와 [시제품 이미지 생성 기록](docs/prototype-concept.md)을 확인할 수 있음.
+
 ## 처음 읽을 문서
 
 1. [프로젝트를 쉽게 이해하기와 완성 일정](docs/project-guide.md)
