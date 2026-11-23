@@ -1,0 +1,499 @@
+{
+  "video_sha256": "a358d39ddbcf5f1b14292b929bafffca727aca844dcb4f83e98435ccc4c54589",
+  "frames": 180,
+  "runs": [
+    {
+      "run": 2,
+      "verification": {
+        "frames": 180,
+        "detections_compared": 140,
+        "max_center_shift_px": 0.2795084971874737,
+        "by_condition": {
+          "empty": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "moving": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "hidden": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "return": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "distractor": {
+            "native_ncnn": {
+              "false_positive": 20
+            },
+            "hsv": {
+              "false_positive": 20
+            }
+          },
+          "dim": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "blur": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          }
+        }
+      },
+      "native": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.08982078224006626,
+        "mean_yolo_ms": 4.897749263586269,
+        "peak_rss_mib": 121.296875,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "backend": "native-ncnn",
+        "ncnn": "1.0.20261020",
+        "threads": 2
+      },
+      "ultralytics": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.12382456463658148,
+        "mean_yolo_ms": 3.513371698661811,
+        "peak_rss_mib": 369.484375,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "5.1.0",
+        "backend": "ultralytics",
+        "ultralytics": "8.4.216",
+        "torch": "2.15.0"
+      }
+    },
+    {
+      "run": 3,
+      "verification": {
+        "frames": 180,
+        "detections_compared": 140,
+        "max_center_shift_px": 0.2795084971874737,
+        "by_condition": {
+          "empty": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "moving": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "hidden": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "return": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "distractor": {
+            "native_ncnn": {
+              "false_positive": 20
+            },
+            "hsv": {
+              "false_positive": 20
+            }
+          },
+          "dim": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "blur": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          }
+        }
+      },
+      "native": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.08018310181796551,
+        "mean_yolo_ms": 4.797122480037312,
+        "peak_rss_mib": 120.734375,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "backend": "native-ncnn",
+        "ncnn": "1.0.20261020",
+        "threads": 2
+      },
+      "ultralytics": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.09462731217758523,
+        "mean_yolo_ms": 3.4891759562823506,
+        "peak_rss_mib": 370.625,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "5.1.0",
+        "backend": "ultralytics",
+        "ultralytics": "8.4.216",
+        "torch": "2.15.0"
+      }
+    },
+    {
+      "run": 4,
+      "verification": {
+        "frames": 180,
+        "detections_compared": 140,
+        "max_center_shift_px": 0.2795084971874737,
+        "by_condition": {
+          "empty": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "moving": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "hidden": {
+            "native_ncnn": {
+              "clear": 20
+            },
+            "hsv": {
+              "clear": 20
+            }
+          },
+          "return": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "distractor": {
+            "native_ncnn": {
+              "false_positive": 20
+            },
+            "hsv": {
+              "false_positive": 20
+            }
+          },
+          "dim": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          },
+          "blur": {
+            "native_ncnn": {
+              "hit": 30
+            },
+            "hsv": {
+              "miss": 30
+            }
+          }
+        }
+      },
+      "native": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.07874004853268464,
+        "mean_yolo_ms": 4.7983933084954815,
+        "peak_rss_mib": 121.015625,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "4.14.0",
+        "backend": "native-ncnn",
+        "ncnn": "1.0.20261020",
+        "threads": 2
+      },
+      "ultralytics": {
+        "frames": 180,
+        "hsv_detected_frames": 20,
+        "yolo_detected_frames": 140,
+        "disagreements": 120,
+        "input": "continuous.avi",
+        "weights": "yolo26n_ncnn_model",
+        "weights_sha256": null,
+        "model_files_sha256": {
+          "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+          "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+          "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+        },
+        "device": "cpu",
+        "imgsz": 320,
+        "confidence": 0.25,
+        "hsv_settings": {
+          "lower": [
+            20,
+            85,
+            70
+          ],
+          "upper": [
+            45,
+            255,
+            255
+          ],
+          "min_area_fraction": 0.001,
+          "max_area_fraction": 0.15,
+          "min_circularity": 0.75
+        },
+        "mean_hsv_ms": 0.09501964474717776,
+        "mean_yolo_ms": 3.6621277815558844,
+        "peak_rss_mib": 374.71875,
+        "platform": "macOS-26.6.2-arm64-arm-64bit",
+        "python": "3.12.10",
+        "opencv": "5.1.0",
+        "backend": "ultralytics",
+        "ultralytics": "8.4.216",
+        "torch": "2.15.0"
+      }
+    }
+  ],
+  "threshold_outcomes": {
+    "0.25": {
+      "empty": {
+        "clear": 20
+      },
+      "moving": {
+        "hit": 30
+      },
+      "hidden": {
+        "clear": 20
+      },
+      "return": {
+        "hit": 30
+      },
+      "distractor": {
+        "false_positive": 20
+      },
+      "dim": {
+        "hit": 30
+      },
+      "blur": {
+        "hit": 30
+      }
+    },
+    "0.85": {
+      "empty": {
+        "clear": 20
+      },
+      "moving": {
+        "hit": 30
+      },
+      "hidden": {
+        "clear": 20
+      },
+      "return": {
+        "hit": 30
+      },
+      "distractor": {
+        "clear": 20
+      },
+      "dim": {
+        "hit": 30
+      },
+      "blur": {
+        "miss": 17,
+        "hit": 13
+      }
+    }
+  }
+}

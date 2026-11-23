@@ -1,0 +1,3 @@
+-r requirements-vision.txt
+ncnn==1.0.20261020
+PyYAML>=6,<7

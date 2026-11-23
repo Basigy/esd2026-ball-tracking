@@ -42,6 +42,32 @@ YOLO_CONFIG_DIR=.local/ultralytics .venv-yolo/bin/python -c \
 
 NCNN은 내보낼 때의 입력 크기를 고정함. 실행 명령은 폴더의 크기 정보와 `--imgsz`가 일치하는지 확인하고, 변환 모델 파일과 메타데이터의 해시를 저장함.
 
+## PyTorch 없이 NCNN만 사용하기
+
+Mac에서는 아래 순수 NCNN 경로도 검증함. Pi는 OS와 패키지 호환성을 먼저 확인함. 환경 구성이 가능한 경우 Mac에서 변환한 모델 폴더를 복사해 동일 영상부터 시험함. [실행 경로 비교](../logs/experiments/2026-11-23-continuous-preview.md) · [NCNN 직접 실행 문서](https://docs.ultralytics.com/integrations/ncnn/)
+
+```bash
+python3 -m venv .venv-ncnn
+.venv-ncnn/bin/python -m pip install -r requirements-ncnn.txt
+.venv-ncnn/bin/python -m src.sensing.compare_detectors --native-ncnn --threads 2 \
+  --video tennis-ball.mp4 --weights .local/models/yolo26n_ncnn_model --out logs/raw/native-01
+```
+
+순수 NCNN 경로는 검출 점수가 가장 높은 공 후보 하나를 읽으며 전체 후보 개수 칸은 비워 둠. 두 경로에서 모델 파일 해시와 프로세스 최대 메모리를 확인할 수 있음. 연속 영상 검증은 아래에서 재현함.
+
+```bash
+.venv-ncnn/bin/python -m tools.make_continuous_preview \
+  --reference logs/raw/yolo-inputs/tennis-ball-ground.jpg --out logs/raw/continuous-replay
+.venv-yolo/bin/python -m src.sensing.compare_detectors \
+  --video logs/raw/continuous-replay/continuous.avi \
+  --weights .local/models/yolo26n_ncnn_model --out logs/raw/continuous-ref-01
+.venv-ncnn/bin/python -m src.sensing.compare_detectors --native-ncnn \
+  --video logs/raw/continuous-replay/continuous.avi \
+  --weights .local/models/yolo26n_ncnn_model --out logs/raw/continuous-native-01
+.venv-ncnn/bin/python -m tools.check_continuous_preview logs/raw/continuous-replay/truth.csv \
+  logs/raw/continuous-ref-01/comparison.csv logs/raw/continuous-native-01/comparison.csv
+```
+
 ## 이번 비교 재현
 
 Python 3.11 이상을 사용함. [사진 라벨 파일](../tests/fixtures/tennis-screening.json)의 원본 출처에서 자료를 받아 각 `file` 이름으로 `logs/raw/yolo-inputs/`에 보관함. [영상 예시](https://github.com/ArtLabss/tennis-tracking/blob/main/VideoInput/video_input3.mp4)는 `public-match.mp4`로 보관함. 파일의 SHA-256을 [기록 폴더](../logs/experiments/detector-screening-data/)의 환경 파일과 대조함.

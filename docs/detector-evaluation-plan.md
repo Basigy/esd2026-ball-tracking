@@ -2,6 +2,8 @@
 
 상태: Mac에서 HSV 세 설정, YOLO11n, YOLO26n, SSDLite를 비교하고 YOLO26n NCNN까지 변환·검증함. 공개 사진과 변형, 작은 공이 보이는 경기 프레임, 크기별 합성 장면을 점검함. 첫 Pi 후보는 YOLO26n NCNN 320과 기준선 HSV임. Pi 3 성능과 실제 시연 영상의 정확도는 미측정임. [비교 방법](yolo-quickstart.md) · [검출기 비교 결과](../logs/experiments/2026-11-23-detector-screening.md)
 
+연속 합성 영상에서 PyTorch 없는 NCNN 경로의 결과를 대조함. 기존 경로와 검출 상태는 같고 Mac의 메모리가 줄었음. 유사 원형 물체를 20장 모두 오검출했고, 점수를 올리자 흐린 실제 질감의 합성 공도 더 놓쳤음. 시연 환경의 유사 물체와 흐림을 별도 확인함. [연속 영상 결과](../logs/experiments/2026-11-23-continuous-preview.md)
+
 ## 비교 후보
 
 | 후보 | 기능 | 기대와 검증할 부담 |

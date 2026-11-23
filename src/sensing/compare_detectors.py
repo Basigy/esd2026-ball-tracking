@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 import csv
 from dataclasses import asdict
+from functools import partial
 from hashlib import sha256
 import json
 import os
@@ -52,7 +53,17 @@ def write_preview(path, image, hsv_ball, yolo_box):
         raise OSError(f"Cannot write preview: {path}")
 
 
-def compare(args):
+def load_predictor(args):
+    if args.native_ncnn:
+        from .native_ncnn import NcnnBallDetector
+
+        detector = NcnnBallDetector(args.weights, args.imgsz, args.confidence, args.threads)
+
+        def predict(frame):
+            return detector(frame), None
+
+        return predict, {"backend": "native-ncnn", "ncnn": detector.version, "threads": args.threads}
+
     os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(".local/ultralytics").resolve()))
     os.environ.setdefault("MPLCONFIGDIR", str(Path(".local/matplotlib").resolve()))
     try:
@@ -67,15 +78,40 @@ def compare(args):
         metadata = YAML.load(args.weights / "metadata.yaml")
         if list(metadata.get("imgsz", [])) != [args.imgsz, args.imgsz]:
             raise ValueError("NCNN image size is fixed at export. Match --imgsz to the export.")
-        model_files = [args.weights / filename for filename in NCNN_EXPORT_FILES]
-    else:
-        model_files = [args.weights]
     model = ultralytics.YOLO(str(args.weights), task="detect")
     matching = [index for index, name in model.names.items() if name == "sports ball"]
     if len(matching) != 1:
         raise ValueError("The model must have a single 'sports ball' class")
     predict_opts = dict(device="cpu", imgsz=args.imgsz, rect=False,
                         conf=args.confidence, classes=matching, verbose=False)
+    return partial(ultralytics_prediction, model, predict_opts), {
+        "backend": "ultralytics", "ultralytics": ultralytics.__version__, "torch": torch.__version__,
+    }
+
+
+def ultralytics_prediction(model, options, image):
+    boxes = model.predict(image, **options)[0].boxes
+    if not len(boxes):
+        return None, 0
+    chosen = int(boxes.conf.argmax().item())
+    return [*boxes.xyxy[chosen].tolist(), float(boxes.conf[chosen].item())], len(boxes)
+
+
+def peak_rss_mib():
+    try:
+        import resource
+    except ImportError:
+        return None
+    if platform.system() not in ("Darwin", "Linux"):
+        return None
+    max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return max_rss / (1024 ** (2 if platform.system() == "Darwin" else 1))
+
+
+def compare(args):
+    predict, runtime = load_predictor(args)
+    model_files = ([args.weights / name for name in NCNN_EXPORT_FILES]
+                   if args.weights.is_dir() else [args.weights])
     config = HsvConfig()
     detector = HsvBallDetector(config)
     fields = (
@@ -93,17 +129,12 @@ def compare(args):
             height, width = image.shape[:2]
             if tick == 0:
                 detector.detect(image)
-                model.predict(image, **predict_opts)
+                predict(image)
             start = perf_counter()
             hsv_ball = detector.detect(image)
             hsv_ms = (perf_counter() - start) * 1000
             start = perf_counter()
-            result = model.predict(image, **predict_opts)[0]
-            boxes = result.boxes
-            best_box = None
-            if len(boxes):
-                chosen = int(boxes.conf.argmax().item())
-                best_box = [*boxes.xyxy[chosen].tolist(), float(boxes.conf[chosen].item())]
+            best_box, candidate_count = predict(image)
             yolo_ms = (perf_counter() - start) * 1000
             row = {
                 "tick": tick,
@@ -112,7 +143,7 @@ def compare(args):
                 "hsv_detected": int(hsv_ball is not None),
                 "hsv_ms": f"{hsv_ms:.6f}",
                 "yolo_detected": int(best_box is not None),
-                "yolo_candidates": len(boxes),
+                "yolo_candidates": candidate_count,
                 "yolo_ms": f"{yolo_ms:.6f}",
             }
             if hsv_ball is not None:
@@ -148,11 +179,11 @@ def compare(args):
         "hsv_settings": asdict(config),
         "mean_hsv_ms": hsv_ms_sum / count,
         "mean_yolo_ms": yolo_ms_sum / count,
+        "peak_rss_mib": peak_rss_mib(),
         "platform": platform.platform(),
         "python": platform.python_version(),
         "opencv": cv2.__version__,
-        "ultralytics": ultralytics.__version__,
-        "torch": torch.__version__,
+        **runtime,
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Compared {count} frame(s). Results: {args.out}")
@@ -169,6 +200,8 @@ def main():
     parser.add_argument("--frames", type=int, help="Maximum frame count")
     parser.add_argument("--imgsz", type=int, default=320)
     parser.add_argument("--confidence", type=float, default=0.25)
+    parser.add_argument("--native-ncnn", action="store_true", help="Use NCNN without PyTorch")
+    parser.add_argument("--threads", type=int, default=2, help="CPU threads for native NCNN")
     args = parser.parse_args()
     if not (args.image or args.video).is_file():
         parser.error("Input must be a local file")
@@ -179,6 +212,8 @@ def main():
         parser.error("--weights must be an existing local .pt file or NCNN export directory")
     if args.frames is not None and args.frames < 1:
         parser.error("--frames must be positive")
+    if args.native_ncnn and (not args.weights.is_dir() or args.threads < 1):
+        parser.error("Native NCNN requires an export directory and a positive thread count")
     if not 0 < args.confidence <= 1 or args.imgsz < 32 or args.imgsz % 32:
         parser.error("Use confidence in (0, 1] and imgsz as a positive multiple of 32")
     try:

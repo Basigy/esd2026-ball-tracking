@@ -6,6 +6,8 @@
 
 학생이 제안한 YOLO를 HSV와 SSDLite 등과 비교함. [실험 결과](logs/experiments/2026-11-23-detector-screening.md)에 성공·오검출·실패 조건을 정리함. Mac에서 준비한 YOLO26n NCNN 320을 첫 Pi 후보로 추천함. [재현과 실행 방법](docs/yolo-quickstart.md)
 
+[지금 할 일 체크리스트](docs/student-next-actions.md)에 학생의 촬영·부품·Pi 확인과 에이전트의 분석 작업을 적음. [연속 영상 시험](logs/experiments/2026-11-23-continuous-preview.md)에 가벼운 NCNN 실행 경로와 방해 물체 오검출을 기록함.
+
 ## 처음 읽을 문서
 
 1. [프로젝트를 쉽게 이해하기와 완성 일정](docs/project-guide.md)

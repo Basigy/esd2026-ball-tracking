@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .venv-yolo/
+.venv-ncnn/
 venv/
 .pytest_cache/
 
