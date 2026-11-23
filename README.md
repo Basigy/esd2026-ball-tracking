@@ -4,6 +4,8 @@
 
 **현재 상태: 영상 입력과 공 검출 기본형 구현. Mac에서 합성 영상과 녹화 파일 경로를 검증함. Pi 3의 카메라와 실물 성능은 검증 전임.**
 
+[원래 PDF와 현재 구현 대조](docs/readiness-audit.md): 실제 서보 추종·레이저 점 검출·B 네 축 통합은 아직 구현 또는 검증되지 않음. [정지·이동 재시험](logs/experiments/2026-11-23-readiness-audit.md)에서 정지 사진 미검출과 방해 물체 오검출을 재확인함. [시연의 주장과 증거](docs/demo-evidence-plan.md)를 분리함.
+
 학생이 제안한 YOLO를 HSV와 SSDLite 등과 비교함. [실험 결과](logs/experiments/2026-11-23-detector-screening.md)에 성공·오검출·실패 조건을 정리함. Mac에서 준비한 YOLO26n NCNN 320을 첫 Pi 후보로 추천함. [재현과 실행 방법](docs/yolo-quickstart.md)
 
 [지금 할 일 체크리스트](docs/student-next-actions.md)에 학생의 촬영·부품·Pi 확인과 에이전트의 분석 작업을 적음. [연속 영상 시험](logs/experiments/2026-11-23-continuous-preview.md)에 가벼운 NCNN 실행 경로와 방해 물체 오검출을 기록함.

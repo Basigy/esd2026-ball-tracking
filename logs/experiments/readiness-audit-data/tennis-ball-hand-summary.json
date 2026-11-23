@@ -1,0 +1,47 @@
+{
+  "input": "tennis-ball-hand.jpg",
+  "weights": "yolo26n_ncnn_model",
+  "weights_sha256": null,
+  "model_files_sha256": {
+    "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+    "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+    "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+  },
+  "profile": "pi3-first.json",
+  "profile_sha256": "7c6ffd514abf414b04735dbbf59e18db8d1f2d791bffda4bcd51628f5a937ba2",
+  "device": "cpu",
+  "imgsz": 320,
+  "confidence": 0.25,
+  "frame_limit": null,
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "python": "3.12.10",
+  "python_bits": 64,
+  "opencv": "4.14.0",
+  "frames": 1,
+  "hsv_detected_frames": 0,
+  "yolo_detected_frames": 0,
+  "disagreements": 0,
+  "backend": "native-ncnn",
+  "ncnn": "1.0.20261020",
+  "threads": 2,
+  "status": "complete",
+  "input_sha256": "56a2df6ba5dc68cee21ca0a07a3a10d341f294c3360b81225ed3ee6ccc4720a2",
+  "hsv_settings": {
+    "lower": [
+      20,
+      85,
+      70
+    ],
+    "upper": [
+      45,
+      255,
+      255
+    ],
+    "min_area_fraction": 0.001,
+    "max_area_fraction": 0.15,
+    "min_circularity": 0.75
+  },
+  "mean_hsv_ms": 0.1444583758711815,
+  "mean_yolo_ms": 5.154875107109547,
+  "peak_rss_mib": 184.359375
+}

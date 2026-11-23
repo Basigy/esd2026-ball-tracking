@@ -1,0 +1,107 @@
+{
+  "scope": "offline recognition only; existing data, no hardware or optical simulation",
+  "still_photos": [
+    {
+      "input": "tennis-ball-court.jpg",
+      "hsv": "miss",
+      "yolo": "hit"
+    },
+    {
+      "input": "tennis-ball-hand.jpg",
+      "hsv": "miss",
+      "yolo": "miss"
+    },
+    {
+      "input": "tennis-ball-type.jpg",
+      "hsv": "miss",
+      "yolo": "hit"
+    }
+  ],
+  "synthetic_frames": 180,
+  "synthetic_by_condition": {
+    "empty": {
+      "hsv": {
+        "clear": 20
+      },
+      "yolo": {
+        "clear": 20
+      }
+    },
+    "moving": {
+      "hsv": {
+        "miss": 30
+      },
+      "yolo": {
+        "hit": 30
+      }
+    },
+    "hidden": {
+      "hsv": {
+        "clear": 20
+      },
+      "yolo": {
+        "clear": 20
+      }
+    },
+    "return": {
+      "hsv": {
+        "miss": 30
+      },
+      "yolo": {
+        "hit": 30
+      }
+    },
+    "distractor": {
+      "hsv": {
+        "false_positive": 20
+      },
+      "yolo": {
+        "false_positive": 20
+      }
+    },
+    "dim": {
+      "hsv": {
+        "miss": 30
+      },
+      "yolo": {
+        "hit": 30
+      }
+    },
+    "blur": {
+      "hsv": {
+        "miss": 30
+      },
+      "yolo": {
+        "hit": 30
+      }
+    }
+  },
+  "public_frames": 93,
+  "public_labeled_subset": [
+    {
+      "frame": 20,
+      "hsv": "miss",
+      "yolo": "miss"
+    },
+    {
+      "frame": 32,
+      "hsv": "miss",
+      "yolo": "miss"
+    },
+    {
+      "frame": 44,
+      "hsv": "miss",
+      "yolo": "miss"
+    },
+    {
+      "frame": 56,
+      "hsv": "miss",
+      "yolo": "miss"
+    },
+    {
+      "frame": 88,
+      "hsv": "miss",
+      "yolo": "miss"
+    }
+  ]
+}

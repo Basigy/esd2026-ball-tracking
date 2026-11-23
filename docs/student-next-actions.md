@@ -40,6 +40,9 @@ rpicam-hello --list-cameras
 
 ## 4. Codex가 이어서 할 일
 
+- [x] 원본 PDF 11·12·14·19쪽과 현재 구현을 [대조](readiness-audit.md)하고, 정지 사진 → 이동 영상 순서로 [진단 재시험](../logs/experiments/2026-11-23-readiness-audit.md)을 수행함. B 구동과 광학 중앙 정확도는 미검증으로 남김.
+- [x] 학생이 시나리오로 설계 목적을 설득하려는 요청을 [시연 장면별 증거 구성](demo-evidence-plan.md)에 반영함. 최종 순서는 학생 검토 전임.
+
 - [x] 연속 영상으로 공의 등장·가림·재등장, 방해 물체에서의 오검출과 좌표 로그를 검증함.
 - [x] YOLO26n을 PyTorch 없이 실행하는 NCNN 경로를 만들고 같은 모델의 기존 경로와 비교함. [결과](../logs/experiments/2026-11-23-continuous-preview.md)
 - [x] 교실 부품 사진과 보유품 기록으로 [작업대 조립 순서](camera-assembly.md)를 작성함.

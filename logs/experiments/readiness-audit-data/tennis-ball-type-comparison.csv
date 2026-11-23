@@ -1,0 +1,2 @@
+tick,width_px,height_px,hsv_detected,hsv_u_px,hsv_v_px,hsv_ms,yolo_detected,yolo_candidates,yolo_u_px,yolo_v_px,yolo_conf,yolo_ms
+0,320,320,0,,,0.210959,1,,161.25,160.125,0.50390625,4.823125
