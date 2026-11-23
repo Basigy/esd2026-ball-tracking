@@ -28,6 +28,8 @@
 
 8. [3D와 부족 부품 안내](docs/parts-visual-guide.md) · [공개 프로젝트에서 적용할 장점](docs/reference-practices.md)
 
+[2026-11-24 B 구조 평가](docs/b-structure-feasibility.md): 학생이 PDF 과제만 수행한다고 명확히 함. 축 구성의 가능성과 9개 가정 조건의 정적 하중을 검토함. 광학 정확도나 실제 구동을 검증한 결과는 아님.
+
 ## 현재 설계
 
 - 지급 카메라와 현재 보유 Pi 3·PCA9685부터 평가함. Pi 4는 이전 계획이며 보유품으로 확인되지 않음.

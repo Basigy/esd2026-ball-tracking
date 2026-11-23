@@ -1,0 +1,30 @@
+{
+  "model": "max static gravitational moment m*g*r",
+  "assumptions_are_measurements": false,
+  "mass_g": [
+    100,
+    200,
+    300
+  ],
+  "max_gravity_lever_mm": [
+    10,
+    30,
+    50
+  ],
+  "gravity_m_s2": 9.80665,
+  "not_modeled": [
+    "angular acceleration",
+    "friction",
+    "cable drag",
+    "flexure",
+    "backlash",
+    "bearing loads",
+    "servo holding capability",
+    "thermal limits",
+    "power supply",
+    "camera or optical behavior",
+    "control loop"
+  ],
+  "hardware_pass_fail": "undetermined",
+  "conditions": 9
+}
