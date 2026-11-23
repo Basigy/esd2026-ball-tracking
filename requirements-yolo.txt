@@ -1,0 +1,2 @@
+# Optional Mac environment for offline model evaluation.
+ultralytics==8.4.216

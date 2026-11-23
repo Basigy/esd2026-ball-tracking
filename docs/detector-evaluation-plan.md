@@ -1,6 +1,6 @@
 # Pi 3 공 인식 비교 계획
 
-상태: HSV·윤곽·원형성 기준선을 구현하고 합성 입력에서 기능을 확인함. Pi 3 벤치마크와 YOLO 평가는 검증 전임. 학생이 제안한 YOLO가 실물 목표에 맞는지 같은 영상에서 비교할 계획임. [실행 방법](vision-quickstart.md) · [기능 확인 결과](../logs/experiments/2026-11-23-vision-smoke.md)
+상태: HSV 기준선을 구현하고 합성 입력에서 확인함. 학생이 제안한 YOLO26n을 Mac에 설치해 공개 사진과 녹화 파일에서 HSV와 나란히 실행함. Pi 3 성능과 실제 시연 영상의 정확도는 미측정임. [비교 방법](yolo-quickstart.md) · [설치·추론 확인](../logs/experiments/2026-11-23-yolo-smoke.md)
 
 ## 비교 후보
 

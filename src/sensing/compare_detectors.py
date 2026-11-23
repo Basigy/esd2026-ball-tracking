@@ -1,0 +1,175 @@
+"""Compare HSV and YOLO on the same local photo or video."""
+
+import argparse
+from contextlib import contextmanager
+import csv
+from dataclasses import asdict
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+from time import perf_counter
+
+from .ball import HsvBallDetector, HsvConfig
+from .observe import cv2, opencv_frames, resize_for_detection
+
+
+@contextmanager
+def file_frames(args):
+    if args.image:
+        frame = cv2.imread(str(args.image))
+        if frame is None:
+            raise ValueError("Cannot decode the image")
+        yield iter((frame,))
+        return
+    capture = cv2.VideoCapture(str(args.video))
+    try:
+        if not capture.isOpened():
+            raise ValueError("Cannot open the video")
+        yield opencv_frames(capture, live=False)
+    finally:
+        capture.release()
+
+
+def write_preview(path, image, hsv_ball, yolo_box):
+    preview = image.copy()
+    if hsv_ball is not None:
+        center = (round(hsv_ball.u_px), round(hsv_ball.v_px))
+        cv2.circle(preview, center, round(hsv_ball.radius_px), (40, 220, 255), 2)
+    if yolo_box is not None:
+        x1, y1, x2, y2 = (round(value) for value in yolo_box[:4])
+        cv2.rectangle(preview, (x1, y1), (x2, y2), (255, 198, 50), 2)
+    header = f"HSV {'yes' if hsv_ball else 'no'}  |  YOLO "
+    header += f"{yolo_box[4]:.2f}" if yolo_box is not None else "no"
+    preview[:24] = (28, 26, 22)
+    cv2.putText(preview, header, (8, 17), cv2.FONT_HERSHEY_SIMPLEX, 0.47,
+                (255, 255, 255), 1, cv2.LINE_AA)
+    if not cv2.imwrite(str(path), preview):
+        raise OSError(f"Cannot write preview: {path}")
+
+
+def compare(args):
+    os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(".local/ultralytics").resolve()))
+    os.environ.setdefault("MPLCONFIGDIR", str(Path(".local/matplotlib").resolve()))
+    try:
+        import torch
+        import ultralytics
+    except ImportError as exc:
+        raise RuntimeError("Install requirements-yolo.txt in the optional YOLO environment") from exc
+    ultralytics.settings.update({"sync": False})
+    model = ultralytics.YOLO(str(args.weights), task="detect")
+    matching = [index for index, name in model.names.items() if name == "sports ball"]
+    if len(matching) != 1:
+        raise ValueError("The model must have a single 'sports ball' class")
+    predict_opts = dict(device="cpu", imgsz=args.imgsz, rect=False,
+                        conf=args.confidence, classes=matching, verbose=False)
+    config = HsvConfig()
+    detector = HsvBallDetector(config)
+    fields = (
+        "tick", "width_px", "height_px", "hsv_detected", "hsv_u_px", "hsv_v_px", "hsv_ms",
+        "yolo_detected", "yolo_candidates", "yolo_u_px", "yolo_v_px", "yolo_conf", "yolo_ms",
+    )
+    counts = dict(frames=0, hsv_detected_frames=0, yolo_detected_frames=0, disagreements=0)
+    hsv_ms_sum = yolo_ms_sum = 0.0
+    args.out.mkdir(parents=True, exist_ok=False)
+    with file_frames(args) as frames, (args.out / "comparison.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for tick, frame in enumerate(frames):
+            image = resize_for_detection(frame)
+            height, width = image.shape[:2]
+            if tick == 0:
+                detector.detect(image)
+                model.predict(image, **predict_opts)
+            start = perf_counter()
+            hsv_ball = detector.detect(image)
+            hsv_ms = (perf_counter() - start) * 1000
+            start = perf_counter()
+            result = model.predict(image, **predict_opts)[0]
+            boxes = result.boxes
+            best_box = None
+            if len(boxes):
+                chosen = int(boxes.conf.argmax().item())
+                best_box = [*boxes.xyxy[chosen].tolist(), float(boxes.conf[chosen].item())]
+            yolo_ms = (perf_counter() - start) * 1000
+            row = {
+                "tick": tick,
+                "width_px": width,
+                "height_px": height,
+                "hsv_detected": int(hsv_ball is not None),
+                "hsv_ms": f"{hsv_ms:.6f}",
+                "yolo_detected": int(best_box is not None),
+                "yolo_candidates": len(boxes),
+                "yolo_ms": f"{yolo_ms:.6f}",
+            }
+            if hsv_ball is not None:
+                row.update(hsv_u_px=hsv_ball.u_px, hsv_v_px=hsv_ball.v_px)
+            if best_box is not None:
+                x1, y1, x2, y2, confidence = best_box
+                row.update(yolo_u_px=(x1 + x2) / 2, yolo_v_px=(y1 + y2) / 2, yolo_conf=confidence)
+            writer.writerow(row)
+            counts["frames"] += 1
+            counts["hsv_detected_frames"] += row["hsv_detected"]
+            counts["yolo_detected_frames"] += row["yolo_detected"]
+            if row["hsv_detected"] != row["yolo_detected"]:
+                counts["disagreements"] += 1
+            hsv_ms_sum += hsv_ms
+            yolo_ms_sum += yolo_ms
+            if tick == 0:
+                write_preview(args.out / "preview.png", image, hsv_ball, best_box)
+            if counts["frames"] == args.frames:
+                break
+    count = counts["frames"]
+    if count == 0:
+        raise ValueError("No frames were decoded")
+    with args.weights.open("rb") as stream:
+        weights_hash = sha256(stream.read()).hexdigest()
+    summary = {
+        **counts,
+        "input": (args.image or args.video).name,
+        "weights": args.weights.name,
+        "weights_sha256": weights_hash,
+        "device": "cpu",
+        "imgsz": args.imgsz,
+        "confidence": args.confidence,
+        "hsv_settings": asdict(config),
+        "mean_hsv_ms": hsv_ms_sum / count,
+        "mean_yolo_ms": yolo_ms_sum / count,
+        "platform": platform.platform(),
+        "python": platform.python_version(),
+        "opencv": cv2.__version__,
+        "ultralytics": ultralytics.__version__,
+        "torch": torch.__version__,
+    }
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"Compared {count} frame(s). Results: {args.out}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--image", type=Path)
+    inputs.add_argument("--video", type=Path)
+    parser.add_argument("--weights", type=Path, required=True, help="Trusted local COCO .pt weights")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--frames", type=int, help="Maximum frame count")
+    parser.add_argument("--imgsz", type=int, default=320)
+    parser.add_argument("--confidence", type=float, default=0.25)
+    args = parser.parse_args()
+    if not (args.image or args.video).is_file():
+        parser.error("Input must be a local file")
+    if args.weights.suffix != ".pt" or not args.weights.is_file():
+        parser.error("--weights must be an existing local .pt file")
+    if args.frames is not None and args.frames < 1:
+        parser.error("--frames must be positive")
+    if not 0 < args.confidence <= 1 or args.imgsz < 32 or args.imgsz % 32:
+        parser.error("Use confidence in (0, 1] and imgsz as a positive multiple of 32")
+    try:
+        compare(args)
+    except (OSError, RuntimeError, ValueError, cv2.error) as exc:
+        parser.exit(1, f"Comparison failed: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

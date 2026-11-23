@@ -53,3 +53,5 @@ python3 -m src.sensing.observe --usb 0 --frames 120 --out logs/raw/pi-usb-01
 색 설정을 바꿀 때는 `--hsv-lower H S V --hsv-upper H S V`를 사용함. 실제 공이 담긴 짧은 튜닝 영상부터 조정하고 별도 영상에서 확인함. YOLO 비교 시 같은 영상의 공 유무와 중심을 사람이 표시한 결과를 기준으로 미검출·오검출과 처리 시간을 비교함. 검출된 프레임 수만으로 정확도를 판단하지 않음. [인식 비교 계획](detector-evaluation-plan.md)
 
 [OpenCV HSV 색 범위 가이드](https://docs.opencv.org/4.x/da/d97/tutorial_threshold_inRange.html) · [Raspberry Pi 카메라 소프트웨어](https://www.raspberrypi.com/documentation/accessories/camera-software.html) · [Picamera2 설명서](https://datasheets.raspberrypi.com/camera/picamera2-manual.pdf)
+
+동일 영상에서 HSV와 YOLO를 함께 실행하려면 [YOLO 비교 안내](yolo-quickstart.md)를 확인함.
