@@ -55,3 +55,5 @@ python3 -m src.sensing.observe --usb 0 --frames 120 --out logs/raw/pi-usb-01
 [OpenCV HSV 색 범위 가이드](https://docs.opencv.org/4.x/da/d97/tutorial_threshold_inRange.html) · [Raspberry Pi 카메라 소프트웨어](https://www.raspberrypi.com/documentation/accessories/camera-software.html) · [Picamera2 설명서](https://datasheets.raspberrypi.com/camera/picamera2-manual.pdf)
 
 동일 영상에서 HSV와 YOLO를 함께 실행하려면 [YOLO 비교 안내](yolo-quickstart.md)를 확인함.
+
+카메라 또는 녹화 영상에서 최신 프레임을 받아 순수 NCNN으로 확인하고, 필요하면 입력도 함께 저장하려면 [카메라 스트림과 시연 안내](hands-free-demo.md)를 확인함.

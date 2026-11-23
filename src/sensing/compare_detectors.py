@@ -107,8 +107,10 @@ def peak_rss_mib():
 
 
 def describe_run(args, hashes):
+    media = args.image or args.video
+    input_label = media.name if media else "csi" if args.csi else f"usb:{args.usb}"
     return {
-        "input": (args.image or args.video).name,
+        "input": input_label,
         "weights": args.weights.name,
         "weights_sha256": hashes.get(args.weights.name),
         "model_files_sha256": hashes,
