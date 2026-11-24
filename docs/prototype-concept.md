@@ -4,6 +4,15 @@
 
 내장 이미지 생성 도구로 새 [B 배치 이미지](assets/b-layout-prototype.png)를 제작함. 목재판과 작업대 고정, 공통 팬 받침 하나, U자 틸트 지지, 카메라와 광학부의 같은 머리판, 고정된 두 기판, 별도의 공 받침이 보임. 광학부 형상, 케이블 경로, 회전받침의 크기는 생성된 예시이며 가공·배선 치수는 [제작 기준안](b-build-and-demo.md)을 따름.
 
+| 이미지에서 보이는 것 | 실제 확인 상태 |
+|---|---|
+| Pi 3, PCA9685, 카메라 모듈, 레이저 모듈, 목재와 공 | 학생 보유 확인. 카메라와 광학부 모델·치수, 카메라 리본 규격은 별도 확인함. |
+| 검은 원통형 공통 팬 받침 | 보유 또는 수령 확인이 없음. 강의실 사진 2600·2601·2615·2616에서 소형 팬틸트 키트와 나사가 보임. 원통형 받침이나 완전한 세트·하중 허용을 확인한 근거는 없음. |
+| U자 프레임, 탈착 옆판, 모듈 홀더 | 해당 형상과 호환 부품의 보유 미확인. 학생이 언급한 결합 부품과 강의실 키트를 대조함. |
+| 클램프, 공 받침, 절연 지지대 | 그림에 넣은 고정 방식 예시임. 동일 형상의 실물을 확보한 기록은 없음. |
+
+‘공통 회전 받침’은 머리 전체를 한 번에 좌우로 돌리는 바닥 쪽 기구임. Hitec와 MG90S의 보유는 확인됐지만 서보 하나를 갖고 있다는 사실로 이 기구까지 갖췄다고 볼 수 없음. 강의실 키트 1세트를 실제로 펼쳐 바닥 고정부·회전부·나사·혼이 있는지, 카메라와 헤드를 지탱할 수 있는지부터 확인함. 프레임이 소형 서보 전용이면 가벼운 부분에 사용할 후보로 남기고, 공통 팬 받침은 별도로 확인함. [보유품 표](hardware-inventory.csv) · [강의실 후보](classroom-parts-2026-11-23.md)
+
 사용한 프롬프트
 
 > Create a photorealistic three-quarter view of a finished student-built tabletop camera and optical indicator prototype for an embedded systems class, intended as an assembly reference. Landscape. On a light plywood base that is visibly clamped to a university lab workbench, show ONE shared swivel pedestal near the front and a black U-shaped tilt yoke with support on both sides, carrying a thin lightweight rectangular moving head plate. The yoke is tall enough to give the head and cables visible clearance above the base. On the left half of that head plate mount a small green square Raspberry Pi camera PCB with its single small black lens visible. On the right half of the very same plate mount a detachable small aluminum side bracket holding a miniature separate two-axis hobby gimbal with a small flush circular optical indicator puck, clearly switched off. That optical accessory is compact, much smaller than the camera board, with a short flat face, no protruding tube and fully supported by the side bracket. The side bracket moves with the camera plate. On the stationary plywood base behind the rotating head, show a green Pi 3 size board and a much smaller blue PWM board mounted flat on insulated standoffs, one cream ribbon from the camera looping gently back towards base with obvious slack and a cable clip. The optical module emits no visible light. Slightly to the right of the device, on the same workbench but detached, a single yellow tennis ball sits motionless in a shallow simple lab sample cradle. Ball is a scale cue only. Use visible fastener heads and simple believable brackets, matte black parts, light wood grain, good daylight and neutral lab background. Keep the entire base, clamp and camera head within the frame with clear visual separation between moving and fixed parts. Make it look like a tidy academic camera jig. No text, logos, watermarks, no emitted light or beam, no action, no extra mechanisms or other moving parts.

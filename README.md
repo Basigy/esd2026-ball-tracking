@@ -69,6 +69,16 @@ python3 -m unittest discover -s tests -v
 
 ## 기록과 GitHub
 
+[교수님 지침 기준 점검](docs/workflow-review.md)에 현재 기록의 상태, 보완한 프롬프트 집계, 남은 실물·학생 검토 항목을 정리함.
+
+아래 세 명령은 저장소의 Python 소스와 합성 주석만으로 실행 가능함. 카메라 관측 및 YOLO 재현에는 [별도의 영상과 모델 데이터](docs/vision-runbook.md)가 필요함.
+
+```bash
+python3 tools/prompt_stats.py
+python3 -m tools.camera_axis_bench --out logs/raw/camera-axis-replay
+python3 -m tools.score_stationary_spot tests/fixtures/stationary-spot-synthetic.csv --central-fraction 0.25
+```
+
 프로젝트 규칙은 [AGENTS.md](AGENTS.md), AI 역할은 [AI 사용 기록](docs/ai-usage.md), 작업 과정은 [회의록](docs/meeting-notes/2026-11-20-1710-bootstrap.md)에 둠. 현재 비공개 저장소이며 교수님 접근 권한·공개 전환·제출은 별도 결정함.
 
 과거 대화는 과거에 작성한 Git 이력으로 소급하지 않음. 학생이 실제로 검토한 항목만 검토 완료로 표시함. 프롬프트 원문과 AI가 다듬은 설명은 분리함.
