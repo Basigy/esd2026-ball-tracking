@@ -1,0 +1,23 @@
+{
+  "threshold_as_fraction_of_ball_radius": 0.25,
+  "trials": {
+    "mixed": {
+      "central": 2,
+      "outside_center": 2,
+      "unobserved": 1,
+      "evaluated_frames": 5,
+      "central_fraction_all_frames": 0.4,
+      "observed_fraction": 0.8,
+      "mean_observed_error_px": 16.75
+    },
+    "no_visible_spot": {
+      "central": 0,
+      "outside_center": 0,
+      "unobserved": 1,
+      "evaluated_frames": 1,
+      "central_fraction_all_frames": 0.0,
+      "observed_fraction": 0.0,
+      "mean_observed_error_px": null
+    }
+  }
+}

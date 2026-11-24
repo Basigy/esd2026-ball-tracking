@@ -1,5 +1,15 @@
 # 카메라 관측대 시제품 예상 이미지
 
+## B 배치 완성 예상 이미지
+
+내장 이미지 생성 도구로 새 [B 배치 이미지](assets/b-layout-prototype.png)를 제작함. 목재판과 작업대 고정, 공통 팬 받침 하나, U자 틸트 지지, 카메라와 광학부의 같은 머리판, 고정된 두 기판, 별도의 공 받침이 보임. 광학부 형상, 케이블 경로, 회전받침의 크기는 생성된 예시이며 가공·배선 치수는 [제작 기준안](b-build-and-demo.md)을 따름.
+
+사용한 프롬프트
+
+> Create a photorealistic three-quarter view of a finished student-built tabletop camera and optical indicator prototype for an embedded systems class, intended as an assembly reference. Landscape. On a light plywood base that is visibly clamped to a university lab workbench, show ONE shared swivel pedestal near the front and a black U-shaped tilt yoke with support on both sides, carrying a thin lightweight rectangular moving head plate. The yoke is tall enough to give the head and cables visible clearance above the base. On the left half of that head plate mount a small green square Raspberry Pi camera PCB with its single small black lens visible. On the right half of the very same plate mount a detachable small aluminum side bracket holding a miniature separate two-axis hobby gimbal with a small flush circular optical indicator puck, clearly switched off. That optical accessory is compact, much smaller than the camera board, with a short flat face, no protruding tube and fully supported by the side bracket. The side bracket moves with the camera plate. On the stationary plywood base behind the rotating head, show a green Pi 3 size board and a much smaller blue PWM board mounted flat on insulated standoffs, one cream ribbon from the camera looping gently back towards base with obvious slack and a cable clip. The optical module emits no visible light. Slightly to the right of the device, on the same workbench but detached, a single yellow tennis ball sits motionless in a shallow simple lab sample cradle. Ball is a scale cue only. Use visible fastener heads and simple believable brackets, matte black parts, light wood grain, good daylight and neutral lab background. Keep the entire base, clamp and camera head within the frame with clear visual separation between moving and fixed parts. Make it look like a tidy academic camera jig. No text, logos, watermarks, no emitted light or beam, no action, no extra mechanisms or other moving parts.
+
+## 이전 카메라 단독 조립안
+
 학생이 조립 후 형태를 AI로 생성해 달라고 요청함. [카메라 관측대 조립 순서](camera-assembly.md)의 카메라 부분을 바탕으로 내장 이미지 생성 기능에서 새 이미지를 생성함. 학생 사진을 편집하거나 입력 이미지로 사용하지 않음.
 
 이미지에는 한 개의 목재 베이스, 검은 팬틸트 받침, 카메라 기판과 리본 케이블, 베이스에 고정한 Pi와 PWM 보드가 보임. 실제 치수, 기판 모델·핀 배치, 서보 호환성, 최종 배선은 사진으로 검증하기 전임. 이미지의 케이블 연결이나 나사 위치를 그대로 따라 제작하지 않음.

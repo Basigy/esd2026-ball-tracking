@@ -1,0 +1,7 @@
+trial,frame,ball_u_px,ball_v_px,ball_radius_px,spot_u_px,spot_v_px
+mixed,0,160,100,40,160,100
+mixed,1,160,100,40,166,108
+mixed,2,160,100,40,172,100
+mixed,3,160,100,40,205,100
+mixed,4,160,100,40,,
+no_visible_spot,0,160,100,40,,

@@ -1,0 +1,187 @@
+{
+  "model": "assumed one-axis camera support with angular position feedback",
+  "dt_s": 0.01,
+  "reference_step_deg": 8.0,
+  "settling_band_deg": 0.4,
+  "gains": {
+    "P": [
+      16.0,
+      0.0,
+      0.0
+    ],
+    "PID": [
+      16.0,
+      4.0,
+      5.0
+    ],
+    "PD": [
+      16.0,
+      0.0,
+      5.0
+    ]
+  },
+  "trial_inputs": [
+    {
+      "seed": 27,
+      "initial_deg": -0.2,
+      "inertia": 0.85,
+      "damping": 2.2
+    },
+    {
+      "seed": 41,
+      "initial_deg": 0.0,
+      "inertia": 1.0,
+      "damping": 2.5
+    },
+    {
+      "seed": 73,
+      "initial_deg": 0.2,
+      "inertia": 1.15,
+      "damping": 2.8
+    }
+  ],
+  "trial_metrics": {
+    "P": [
+      {
+        "overshoot_deg": 2.966086760595127,
+        "step_settling_s": 2.31,
+        "post_disturbance_peak_error_deg": 0.46665559779894217,
+        "post_disturbance_settling_s": 0.28000000000000025
+      },
+      {
+        "overshoot_deg": 2.8229408284489033,
+        "step_settling_s": 1.98,
+        "post_disturbance_peak_error_deg": 0.5742571433018515,
+        "post_disturbance_settling_s": 0.3200000000000003
+      },
+      {
+        "overshoot_deg": 2.6780570078903594,
+        "step_settling_s": 2.12,
+        "post_disturbance_peak_error_deg": 0.684764230602747,
+        "post_disturbance_settling_s": 0.41000000000000014
+      }
+    ],
+    "PID": [
+      {
+        "overshoot_deg": 0.4619356203420413,
+        "step_settling_s": null,
+        "post_disturbance_peak_error_deg": 0.7090921202454261,
+        "post_disturbance_settling_s": 0.6500000000000004
+      },
+      {
+        "overshoot_deg": 0.46594258996885074,
+        "step_settling_s": null,
+        "post_disturbance_peak_error_deg": 0.6891428344009274,
+        "post_disturbance_settling_s": 0.6700000000000004
+      },
+      {
+        "overshoot_deg": 0.4759263566626082,
+        "step_settling_s": null,
+        "post_disturbance_peak_error_deg": 0.6836574061851479,
+        "post_disturbance_settling_s": 0.6900000000000004
+      }
+    ],
+    "PD": [
+      {
+        "overshoot_deg": 0.0027070257567221034,
+        "step_settling_s": 1.07,
+        "post_disturbance_peak_error_deg": 0.3444765785565984,
+        "post_disturbance_settling_s": 4.440892098500626e-16
+      },
+      {
+        "overshoot_deg": 0.004399656941455277,
+        "step_settling_s": 1.09,
+        "post_disturbance_peak_error_deg": 0.32373353264905447,
+        "post_disturbance_settling_s": 4.440892098500626e-16
+      },
+      {
+        "overshoot_deg": 0.006526530082091142,
+        "step_settling_s": 1.1,
+        "post_disturbance_peak_error_deg": 0.3216782558889495,
+        "post_disturbance_settling_s": 4.440892098500626e-16
+      }
+    ]
+  },
+  "summary": {
+    "P": {
+      "overshoot_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 2.8223615323114633,
+        "sd": 0.14401575017616494
+      },
+      "step_settling_s": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 2.1366666666666667,
+        "sd": 0.16563010998406463
+      },
+      "post_disturbance_peak_error_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.5752256572345136,
+        "sd": 0.10905754187727948
+      },
+      "post_disturbance_settling_s": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.3366666666666669,
+        "sd": 0.06658328118479387
+      }
+    },
+    "PID": {
+      "overshoot_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.4679348556578334,
+        "sd": 0.0072049994885170325
+      },
+      "step_settling_s": {
+        "measured": 0,
+        "trials": 3,
+        "mean": null,
+        "sd": null
+      },
+      "post_disturbance_peak_error_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.6939641202771671,
+        "sd": 0.013385244411565671
+      },
+      "post_disturbance_settling_s": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.6700000000000004,
+        "sd": 0.020000000000000018
+      }
+    },
+    "PD": {
+      "overshoot_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.004544404260089507,
+        "sd": 0.0019138618452142903
+      },
+      "step_settling_s": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 1.0866666666666667,
+        "sd": 0.01527525231651948
+      },
+      "post_disturbance_peak_error_deg": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 0.32996278903153414,
+        "sd": 0.012611249161901301
+      },
+      "post_disturbance_settling_s": {
+        "measured": 3,
+        "trials": 3,
+        "mean": 4.440892098500626e-16,
+        "sd": 0.0
+      }
+    }
+  },
+  "controls": "strong disturbance versus quiet, plus zero feedback/zero disturbance",
+  "physical_hardware_measured": false
+}
