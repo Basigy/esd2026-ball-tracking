@@ -16,7 +16,7 @@ Chrome에서 학생이 보낸 [릴스](https://www.instagram.com/reels/DgFLYQWo3
 | [LeRobot SO-101 문서](https://huggingface.co/docs/lerobot/so101) | 조립·모터 설정 뒤 별도 보정 단계 제공 | 기구 완성 직후 축 방향·기준 위치·카메라 관계를 확인하는 보정 단계를 명시 | 피드백 서보의 자동 보정 명령을 MG90S에 복사하지 않음 |
 | [DonkeyCar](https://github.com/autorope/donkeycar), 약 3.5k stars | 입력과 출력을 가진 parts를 순서대로 실행하는 구조 | 카메라·검출·추적·제어·구동·기록의 경계 정의 | 자동차 제어 코드·운전 모델을 설치하지 않음 |
 | [Ultralytics](https://github.com/ultralytics/ultralytics), 약 63.6k stars | 실행 형식별 속도·정확도를 함께 평가하는 benchmark 안내 | 동일 영상·실제 Pi에서 인식 정확도와 지연을 함께 기록 | 다른 보드의 수치를 우리 성능으로 전용하지 않음 |
-| [ServoCity SPT100](https://www.servocity.com/spt100-pan-tilt-kit/) | 표준 서보를 넣는 카메라·센서용 팬틸트 기구 | 받침판·상하 지지 틀·서보 장착면의 형태 참고 | 보유 Hitec에 호환된다고 확정하거나 제품을 주문하지 않음 |
+| [ServoCity SPT100](https://www.servocity.com/spt100-pan-tilt-kit/) | 표준 서보를 넣는 카메라·센서용 팬틸트 기구 | 받침판·상하 지지 틀·서보 장착면의 형태 참고 | 보유 MG90S에 호환된다고 확정하거나 제품을 주문하지 않음 |
 | [Adafruit 소형 팬틸트](https://www.adafruit.com/product/1968) | 모터 없는 프레임·체결품 구성. 금속기어 9g 서보 호환 제한을 명시 | 이미 있는 모터에 맞는 프레임만 확보하는 접근 | 이 제품을 MG90S 호환 구매품으로 추천하지 않음 |
 
 구체적인 문서 근거: [LeRobot 기여 지침](https://github.com/huggingface/lerobot/blob/main/CONTRIBUTING.md), [DonkeyCar 구조](https://docs.donkeycar.com/parts/about/), [Ultralytics benchmark](https://docs.ultralytics.com/modes/benchmark/). 위 적용은 우리 조건에 맞춘 설계 판단임. 원본 코드를 복사하거나 이들 라이브러리를 실제 Pi에 설치한 결과가 아님.
