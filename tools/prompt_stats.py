@@ -30,11 +30,11 @@ KEYWORDS = ("계획", "근거", "왜", "확인", "조건")
 BARE = {"ㅇㅇ", "ㅇㅋ", "응", "네", "넵", "예", "ok", "okay", "go", "진행", "진행해", "진행해줘", "진행해 줘", "계속", "계속해",
         "좋아", "좋아요", "그래", "그렇게 해", "그렇게 해줘", "ㅇㅇ 그렇게 해", "알아서 해줘", "알아서 해", "고고", "해줘",
         "다음", "승인", "ㅇㅇ 진행", "그럼 그렇게 해", "그렇게 하자", "응 그렇게 해", "좋아 진행", "ㄱㄱ", "오케이"}
-ROW = re.compile(r"^\|\s*P(\d+)\s*\|\s*\[(\d\d:\d\d)\]\s*\|(.*)\|\s*$")
+ROW = re.compile(r"^\|\s*P(\d+)\s*\|\s*(\[\d\d:\d\d\]|미확인)\s*\|(.*)\|\s*$")
 
 
 def prompts_in(path):
-    """Return [(n, 'HH:MM', text)] from the 프롬프트 기록 table of one note."""
+    """Read prompt rows, including notes whose message timestamp is unavailable."""
     rows, inside = [], False
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -45,7 +45,7 @@ def prompts_in(path):
                 m = ROW.match(line.rstrip("\n"))
                 if m:
                     text = m.group(3).replace("\\|", "|").strip()
-                    rows.append((int(m.group(1)), m.group(2), text))
+                    rows.append((int(m.group(1)), m.group(2).strip("[]"), text))
     return rows
 
 
