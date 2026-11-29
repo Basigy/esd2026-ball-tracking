@@ -50,6 +50,20 @@ python3 ~/esd-pi3-offline.zip
 
 2026-11-30 학생이 실물 Pi에서 `status: ready`, `recorded_frame_detected: true`, 검출 점수 0.8008, 첫 추론 311.6 ms를 확인함. 입력은 영상 `tennis-demo-motion.h264`의 0부터 센 24번 프레임을 320 × 320 RGB로 변환한 것임. 연결된 카메라를 사용한 연속 처리율과 지연은 후속 시험에서 측정함.
 
+같은 날 Pi에서 기본 이름 조회가 계속 실패해 SSH로 맥의 DNS와 인터넷을 사용함. 맥에서 `ssh -o ExitOnForwardFailure=yes -R 127.0.0.1:18180 PI_SSH_HOST`로 접속한 뒤, 열린 Pi 터미널에서 아래 명령을 실행함. `PI_SSH_HOST`는 실습 장치 접속 주소로 바꿈. 프록시는 열린 SSH 세션과 지정한 APT 명령에 적용함. [OpenSSH 원격 포트 전달](https://man.openbsd.org/ssh#R) · [APT 프록시와 원격 DNS](https://manpages.debian.org/trixie/apt/apt-transport-http.1.en.html#Proxy_Configuration)
+
+```bash
+apt_proxy='socks5h://127.0.0.1:18180'
+sudo apt-get -o Acquire::http::Proxy="$apt_proxy" \
+  -o Acquire::https::Proxy="$apt_proxy" \
+  -o APT::Update::Error-Mode=any update &&
+sudo apt-get -o Acquire::http::Proxy="$apt_proxy" \
+  -o Acquire::https::Proxy="$apt_proxy" \
+  install -y --no-install-recommends python3-venv python3-opencv python3-yaml unzip
+```
+
+학생이 OpenCV `4.10.0+dfsg-5+rpi1` 구성과 설치 후처리가 끝난 출력을 확인함. 이어서 시험 묶음의 가상환경을 준비하고 녹화 파일을 처리함.
+
 ## Pi 3에서 320과 640 파일 입력 비교
 
 로컬 시험 묶음에서는 `esd-pi3-check` 폴더에서 아래 명령을 실행함. 기존 저장소를 사용할 때는 모델 묶음 `pi3-yolo26n-320-640.zip`을 저장소 루트에 풀고, 촬영 영상을 둔 폴더로 `clip_dir`을 바꿈. 각 프로필에 맞는 매개변수·가중치·메타데이터를 함께 사용함.
@@ -123,5 +137,7 @@ Pi로 옮기기 전에 Mac에서 계속 시험하려면 `테니스공.mp4` 대�
 ```
 
 Pi의 전체 영상 설치와 카메라 입력을 확인한 뒤에는 최신 저장소의 같은 명령을 `--csi --frames 5400`으로 실행함. 해당 명령에서 `--video`와 `--fps` 인자를 뺌. 노트북과 연결할 때는 노트북 터미널에서 `ssh -L 8765:127.0.0.1:8765 PI_SSH_HOST`로 접속한 뒤 Pi에서 실행함. `PI_SSH_HOST`는 접속에 쓰는 실제 계정과 주소로 바꿈. 화면은 노트북 브라우저의 위 주소에서 확인함.
+
+초기 시험 묶음으로 실행하는 경우, `esd-pi3-preview-update.zip`을 받은 뒤 Pi의 `esd-pi3-check` 폴더에서 `unzip -o ~/esd-pi3-preview-update.zip`으로 화면 코드 세 파일을 적용함. 업데이트 파일은 맥에서 시연 화면 커밋 `6c6d24c`의 `src/sensing/preview.html`, `src/sensing/preview.py`, `src/sensing/stream_observe.py`를 ZIP으로 내보낸 것임.
 
 맥의 Chrome에서 학생 촬영 영상 150프레임을 8 fps로 재생하여 21번 프레임 검출, 100번 프레임 미검출과 상자·점수 해제, 120번 프레임 재검출을 확인함. 수신 150, 처리 150, 입력 버퍼 폐기 0임. 브라우저는 처리된 프레임 가운데 최신 표시용 프레임을 받음. Pi 실시간 화면의 속도와 표시 지연은 실물에서 측정함.
