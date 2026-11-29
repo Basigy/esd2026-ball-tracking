@@ -1,0 +1,60 @@
+{
+  "source_clip_sha256": "ef474b9866396b3fc2abfa296965ddd4a7f60447d41d7b45bb91d7a180021809",
+  "labels_sha256": "820635f781bee163a129deb571256ce70e3b76acc99190d2fcb447edc6c47f1d",
+  "best_checkpoint_sha256": "4c492178fe9a9ad8c9592519fbe41cf49c26597af3fe473bd7a0c03e8f1dce7a",
+  "epochs": 18,
+  "train_images": 26,
+  "validation_images": 5,
+  "train_device": "Apple M5 CPU",
+  "python": "3.12.10",
+  "ultralytics": "8.4.216",
+  "torch": "2.15.0",
+  "heldout": {
+    "confidence": 0.25,
+    "imgsz": 320,
+    "results": {
+      "pretrained": {
+        "test_images": 15,
+        "positives": 15,
+        "hits": 14,
+        "misses": 1,
+        "wrong_locations": 0,
+        "false_positives_on_negatives": 0,
+        "mean_iou_when_detected": 0.872384786605835
+      },
+      "fine_tuned": {
+        "test_images": 15,
+        "positives": 15,
+        "hits": 15,
+        "misses": 0,
+        "wrong_locations": 0,
+        "false_positives_on_negatives": 0,
+        "mean_iou_when_detected": 0.8337378819783529
+      }
+    }
+  },
+  "external": {
+    "confidence": 0.25,
+    "imgsz": 320,
+    "results": {
+      "pretrained": {
+        "test_images": 5,
+        "positives": 3,
+        "hits": 2,
+        "misses": 1,
+        "wrong_locations": 0,
+        "false_positives_on_negatives": 0,
+        "mean_iou_when_detected": 0.9593817293643951
+      },
+      "fine_tuned": {
+        "test_images": 5,
+        "positives": 3,
+        "hits": 1,
+        "misses": 2,
+        "wrong_locations": 0,
+        "false_positives_on_negatives": 2,
+        "mean_iou_when_detected": 0.8296557664871216
+      }
+    }
+  }
+}
