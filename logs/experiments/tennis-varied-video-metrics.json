@@ -1,0 +1,102 @@
+{
+  "clip_sha256": {
+    "tennis-varied": "6c7d0f703e2ebdec57a397ca29f4cb856a40c15b65282c030be259d87c8d95fc",
+    "tennis-empty": "df3fbaac3f77fb575491ad1ce4e5668da83fadb9a17b80113bbacc3740fe65e6"
+  },
+  "imgsz_baseline": 320,
+  "imgsz_resolution_check": 640,
+  "confidence": 0.25,
+  "min_iou": 0.5,
+  "decoded_frames": {
+    "tennis-varied": 293,
+    "tennis-empty": 218
+  },
+  "fixed_checkpoints": {
+    "YOLO26n-320": {
+      "near": {
+        "hit": 7
+      },
+      "far": {
+        "hit": 9
+      },
+      "moving": {
+        "miss": 8
+      },
+      "empty": {
+        "true_negative": 108,
+        "false_positive": 110
+      }
+    },
+    "YOLO11n-320": {
+      "near": {
+        "hit": 6,
+        "miss": 1
+      },
+      "far": {
+        "hit": 9
+      },
+      "moving": {
+        "miss": 8
+      },
+      "empty": {
+        "true_negative": 217,
+        "false_positive": 1
+      }
+    },
+    "tennis-pilot-320": {
+      "near": {
+        "hit": 7
+      },
+      "far": {
+        "hit": 9
+      },
+      "moving": {
+        "hit": 8
+      },
+      "empty": {
+        "true_negative": 62,
+        "false_positive": 156
+      }
+    },
+    "YOLO26n-640": {
+      "near": {
+        "hit": 7
+      },
+      "far": {
+        "hit": 9
+      },
+      "moving": {
+        "hit": 4,
+        "miss": 4
+      },
+      "empty": {
+        "true_negative": 218
+      }
+    }
+  },
+  "hard_negative_retrain": {
+    "checkpoint_sha256": "f2265f2e602ed9854be5d09c9af5264bd5003da159fd0692de693beba4a13de1",
+    "epochs": 18,
+    "added_training_frames_from_empty_clip": 13,
+    "results": {
+      "near": {
+        "hit": 7
+      },
+      "far": {
+        "hit": 9
+      },
+      "moving": {
+        "hit": 8
+      },
+      "empty": {
+        "true_negative": 63,
+        "false_positive": 155
+      },
+      "public_photos": {
+        "false_positive": 2,
+        "hit": 1,
+        "miss": 2
+      }
+    }
+  }
+}
