@@ -38,6 +38,18 @@ python3 -m venv --system-site-packages .venv-ncnn
 
 묶음의 이동 영상은 첫 장에 공이 없는 상태로 시작함. `status: ready`와 `first_frame_detected: false`가 이 영상의 정상 사전 확인 결과임. 설치 파일이 플랫폼과 맞지 않는다고 표시되면 `dpkg --print-architecture`와 `getconf GNU_LIBC_VERSION` 출력 및 pip 오류를 함께 기록함. 실제 Pi의 추론 속도와 CSI 카메라 입력은 실물에서 측정함.
 
+## 패키지 서버 이름 조회가 실패할 때
+
+오류에 `Temporary failure resolving`이 있으면 `getent ahostsv4 raspbian.raspberrypi.com`으로 이름 조회를 확인함. 기본 경로는 `ip route show default`로 확인함. 학생의 Pi에서 이 오류로 OpenCV 패키지 내려받기가 중단됨. 두 장치를 유선으로 연결한 구성에서는 Pi의 인터넷 연결을 제공하는 쪽의 공유 상태도 확인함. [macOS 인터넷 공유 안내](https://support.apple.com/guide/mac-help/share-internet-connection-mchlp1540/mac)
+
+네트워크 복구 전에 로컬에서 준비한 `esd-pi3-offline.zip`을 Pi 홈으로 옮겨 아래와 같이 실행함. 이 파일은 32비트 Linux CPython 3.13용 NCNN, 해시를 검증하는 320 모델, 학생 촬영 영상에서 뽑은 한 프레임을 포함함. 실행할 때 임시 폴더에만 파일을 풀고 종료할 때 정리함.
+
+```bash
+python3 ~/esd-pi3-offline.zip
+```
+
+2026-11-30 학생이 실물 Pi에서 `status: ready`, `recorded_frame_detected: true`, 검출 점수 0.8008, 첫 추론 311.6 ms를 확인함. 입력은 영상 `tennis-demo-motion.h264`의 0부터 센 24번 프레임을 320 × 320 RGB로 변환한 것임. 연결된 카메라를 사용한 연속 처리율과 지연은 후속 시험에서 측정함.
+
 ## Pi 3에서 320과 640 파일 입력 비교
 
 로컬 시험 묶음에서는 `esd-pi3-check` 폴더에서 아래 명령을 실행함. 기존 저장소를 사용할 때는 모델 묶음 `pi3-yolo26n-320-640.zip`을 저장소 루트에 풀고, 촬영 영상을 둔 폴더로 `clip_dir`을 바꿈. 각 프로필에 맞는 매개변수·가중치·메타데이터를 함께 사용함.
