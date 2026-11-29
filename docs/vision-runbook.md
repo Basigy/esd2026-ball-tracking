@@ -136,8 +136,18 @@ Pi로 옮기기 전에 Mac에서 계속 시험하려면 `테니스공.mp4` 대�
   --profile configs/pi3-first.json --out "logs/raw/preview-$(date +%s)" --preview-port 8765
 ```
 
-Pi의 전체 영상 설치와 카메라 입력을 확인한 뒤에는 최신 저장소의 같은 명령을 `--csi --frames 5400`으로 실행함. 해당 명령에서 `--video`와 `--fps` 인자를 뺌. 노트북과 연결할 때는 노트북 터미널에서 `ssh -L 8765:127.0.0.1:8765 PI_SSH_HOST`로 접속한 뒤 Pi에서 실행함. `PI_SSH_HOST`는 접속에 쓰는 실제 계정과 주소로 바꿈. 화면은 노트북 브라우저의 위 주소에서 확인함.
-
 초기 시험 묶음으로 실행하는 경우, `esd-pi3-preview-update.zip`을 받은 뒤 Pi의 `esd-pi3-check` 폴더에서 `unzip -o ~/esd-pi3-preview-update.zip`으로 화면 코드 세 파일을 적용함. 업데이트 파일은 맥에서 시연 화면 커밋 `6c6d24c`의 `src/sensing/preview.html`, `src/sensing/preview.py`, `src/sensing/stream_observe.py`를 ZIP으로 내보낸 것임.
 
 맥의 Chrome에서 학생 촬영 영상 150프레임을 8 fps로 재생하여 21번 프레임 검출, 100번 프레임 미검출과 상자·점수 해제, 120번 프레임 재검출을 확인함. 수신 150, 처리 150, 입력 버퍼 폐기 0임. 브라우저는 처리된 프레임 가운데 최신 표시용 프레임을 받음. Pi 실시간 화면의 속도와 표시 지연은 실물에서 측정함.
+
+실제 카메라를 처음 연결하는 시험은 노트북 터미널에서 `ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 PI_SSH_HOST`로 접속한 뒤 Pi의 시험 폴더에서 진행함. `PI_SSH_HOST`는 접속에 쓰는 실제 계정과 주소로 바꿈. Pi에서 `Preview:`가 뜨면 [노트북 브라우저 화면](http://127.0.0.1:8765)을 열고 공을 정지시킨 상태, 느리게 옮긴 상태, 가렸다 다시 보여 준 상태를 차례로 확인함. 종료 후 수신·처리·폐기와 소요 시간을 확인함.
+
+```bash
+pi_live_out="logs/raw/$(date +%Y%m%d-%H%M%S)-csi-320"
+.venv-ncnn/bin/python -m src.sensing.stream_observe \
+  --csi --frames 900 --profile configs/pi3-first.json \
+  --out "$pi_live_out" --preview-port 8765 &&
+grep -E '"(status|received|processed|dropped|detected|elapsed_s|age_at_start_ms_p95)"' "$pi_live_out/summary.json"
+```
+
+입력에서 `Picamera2` 오류가 나오면 설치 상태를 확인함. 카메라 입력 유무는 `rpicam-hello --list-cameras`로 확인할 수 있음. [Raspberry Pi 카메라 소프트웨어 문서](https://www.raspberrypi.com/documentation/accessories/camera-software.html)
