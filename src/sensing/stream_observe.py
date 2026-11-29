@@ -217,6 +217,8 @@ def main():
             preview = PreviewServer(args.preview_port, replay=args.video is not None)
         with preview as server:
             run(args, hashes, server)
+            if server is not None:
+                server.finish()
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Stream observation failed: {exc}\n")
 

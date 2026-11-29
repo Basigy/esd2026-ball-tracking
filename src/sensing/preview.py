@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Thread
-from time import monotonic
+from time import monotonic, sleep
 from urllib.parse import parse_qs, urlsplit
 
 from .observe import cv2
@@ -16,17 +16,18 @@ class PreviewHandler(BaseHTTPRequestHandler):
         if url.path == "/":
             self.respond(200, "text/html; charset=utf-8", self.server.page)
         elif url.path == "/frame":
+            complete = self.server.complete
             packet = self.server.latest
             after = parse_qs(url.query).get("after", [""])[0]
             if packet is None or str(packet[0]) == after:
-                self.respond(204)
+                self.respond(204, complete=complete)
             else:
                 _, metadata, jpeg = packet
-                self.respond(200, "image/jpeg", jpeg, metadata)
+                self.respond(200, "image/jpeg", jpeg, metadata, complete=complete)
         else:
             self.respond(404)
 
-    def respond(self, status, content_type=None, body=b"", metadata=None):
+    def respond(self, status, content_type=None, body=b"", metadata=None, *, complete=False):
         try:
             self.send_response(status)
             self.send_header("Cache-Control", "no-store")
@@ -34,6 +35,8 @@ class PreviewHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", content_type)
             if metadata is not None:
                 self.send_header("X-Observation", metadata)
+            if complete:
+                self.send_header("X-Preview-Status", "complete")
             if status != 204:
                 self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -50,6 +53,7 @@ class PreviewServer(ThreadingHTTPServer):
     def __init__(self, port, replay):
         self.page = Path(__file__).with_suffix(".html").read_bytes()
         self.latest = None
+        self.complete = False
         self.replay = replay
         self.next_frame_at = 0.0
         super().__init__(("127.0.0.1", port), PreviewHandler)
@@ -64,6 +68,11 @@ class PreviewServer(ThreadingHTTPServer):
         self.shutdown()
         self.thread.join()
         self.server_close()
+
+    def finish(self):
+        self.complete = True
+        # Let an active browser see the end of the run before closing the socket.
+        sleep(1)
 
     def publish(self, frame_id, image, box, processing_ms):
         now = monotonic()

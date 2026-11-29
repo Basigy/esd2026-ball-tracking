@@ -178,11 +178,15 @@
         } else if (performance.now() - lastUpdate > 2500 && lastFrame !== null) {
           showState("stalled", "새 프레임 대기 · 마지막 화면");
         }
+        if (response.headers.get("X-Preview-Status") === "complete") {
+          showState("complete", "시험 종료 · 마지막 화면");
+          return;
+        }
       } catch {
-        showState("offline", lastFrame === null ? "영상 연결 대기" : "연결 종료 · 마지막 화면");
-      } finally {
-        setTimeout(refresh, 85);
+        showState("offline", lastFrame === null ? "영상 연결 실패 · 새로고침" : "연결 종료 · 마지막 화면");
+        return;
       }
+      setTimeout(refresh, 85);
     }
     refresh();
   </script>
