@@ -153,3 +153,20 @@ grep -E '"(status|received|processed|dropped|detected|elapsed_s|age_at_start_ms_
 ```
 
 입력에서 `Picamera2` 오류가 나오면 설치 상태를 확인함. 카메라 입력 유무는 `rpicam-hello --list-cameras`로 확인할 수 있음. [Raspberry Pi 카메라 소프트웨어 문서](https://www.raspberrypi.com/documentation/accessories/camera-software.html)
+
+## 공 가까이에 다른 물체가 있을 때
+
+카메라와 조명, 공 위치를 유지하고 **공만 → 물체를 공 옆에 둠 → 공 일부를 가렸다가 다시 보여 줌 → 물체만**을 약 5초씩 기록함. 좌측 영상의 공 윤곽과 우측 검출 상자가 같은 시점에 어떻게 달라지는지 확인함. 현재 설정은 그대로 사용하고, 입출력의 원인을 확인하기 위해 영상 기록 옵션을 추가함.
+
+```bash
+pi_clutter_out="logs/raw/$(date +%Y%m%d-%H%M%S)-csi-clutter"
+.venv-ncnn/bin/python -m src.sensing.stream_observe \
+  --csi --frames 600 --record --profile configs/pi3-first.json \
+  --out "$pi_clutter_out" --preview-port 8765
+```
+
+`captured.avi`의 영상과 `capture.csv`·`stream.csv`의 프레임 번호를 대조함. 맥에서 같은 경로로 28프레임을 재생해 녹화본과 두 CSV를 확인함. 재등장 시간은 녹화본의 재생 속도 대신 CSV의 수신 시각으로 비교함. 기록 기능은 추가 작업이므로 이 실행의 속도는 녹화 옵션을 끈 첫 실시간 시험과 따로 해석함.
+
+- 공이 흐려지면 조명·초점·카메라와 공 사이 거리를 먼저 확인함. 카메라가 자동 초점을 지원하면 초점 영역 또는 거리를 확인할 수 있음. [Raspberry Pi 초점 옵션](https://www.raspberrypi.com/documentation/accessories/camera-software.html#autofocus-window)
+- 공 윤곽이 선명한데 검출이 빠지면 같은 저장 영상에서 기존 점수 0.25와 낮춘 설정을 비교하고, 물체만 있는 구간의 오검출도 확인함. [Ultralytics 검출 점수 안내](https://docs.ultralytics.com/guides/finetuning-guide)
+- 선명하게 찍힌 특정 조건에서 실패가 반복되면 그 조건의 공 사진과 비슷한 물체만 보이는 장면을 함께 모아 추가 학습을 검토함. 학습용 촬영과 평가용 촬영을 분리함. 기존 공 없는 검증 영상에서 전용 모델과 사전학습 모델의 오검출 차이도 함께 참고함. [기존 학습 비교](../logs/experiments/2026-11-30-public-tennis-data.md)
