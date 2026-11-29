@@ -1,5 +1,17 @@
 # 교수님 지침 기준 형상관리 점검
 
+## 진행 기록을 읽기 쉽게 정리한 방법
+
+2026-11-30 학생이 프로젝트의 작업 순서, 진행 방법, 각 실험에서 얻은 판단을 형상관리로 남기자고 제안함. 공식 수업 지침에서 계획·학생 확인·실행·결과 검토·기록 순서와, 제출 때 학생이 실제로 한 판단과 검증을 확인하는 기준을 다시 대조함. [세션 운영](https://yongsoojoo.github.io/esd2026-agent-workflow/session.html) · [제출 기준](https://yongsoojoo.github.io/esd2026-agent-workflow/submit.html#checklist)
+
+| 참고 사례 | 이 저장소에서 적용한 방식 |
+|---|---|
+| GitHub의 README와 변경 검토 안내 | 저장소 첫 화면에서 목표, 현재 확인된 범위와 진행 기록을 볼 수 있게 함. 변경 양식은 문제·선택 이유·검증 결과·다음 확인을 적도록 보완함. [README 안내](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes) · [변경 검토 안내](https://docs.github.com/en/pull-requests/concepts/helping-others-review-your-changes) |
+| Michael Nygard의 설계 결정 기록(ADR) | 320을 먼저 사용한 판단에 대해 당시 상황, 후보의 차이, 실제 적용과 확인 상태를 남김. [ADR 원문](https://www.cognitect.com/blog/2011/11/15/documenting-architecture-decisions) · [320 시험 결정](decisions.md#pi-첫-영상-시험에-사전학습-yolo26n-320-사용) |
+| Kubernetes의 개선 제안 템플릿 | 시험 방법과 단계별 완료 증거를 연결하는 방식을 참고함. 녹화 한 장, 녹화 영상 전체, 실제 카메라 입력에서 확인된 증거를 순서대로 기록함. [KEP 시험 계획과 단계 기준](https://github.com/kubernetes/enhancements/blob/master/keps/NNNN-kep-template/README.md#test-plan) · [프로젝트 진행 기록](project-progress.md#지금부터-확인할-순서) |
+
+[진행 기록](project-progress.md)은 지금까지의 과정을 읽는 곳이고, [인수인계](../handoff.md)는 다음 세션에서 수행할 순서를 확인하는 곳임. 기존 실험과 회의록을 근거로 연결하며, 학생이 직접 확인한 결과는 해당 항목에서 확인할 수 있게 함. 한 번에 한 작업 목적을 담는 커밋 원칙은 기존 수업 규칙을 따름.
+
 ## 2026-11-30 점검
 
 비공개 GitHub의 main과 로컬 HEAD d344099가 일치했음. 6일에 걸친 커밋 46개와 회의록 37개를 확인함. 템플릿은 회의록 수에서 제외함. 프롬프트 집계 도구는 점검 전 원문 표에 있는 56건을 읽었음.

@@ -2,19 +2,11 @@
 
 공을 화면에서 찾는 데서 끝내지 않고, 카메라를 움직여 따라가며 실제 공에 레이저 점을 유지하는 임베디드 시스템을 제작함. 센서 → 판단 → 구동 → 결과 측정의 흐름을 직접 통합하고 검증하는 개인 기말 프로젝트임.
 
-**현재 상태: 영상 입력과 공 검출 기본형 구현. Mac에서 합성 영상과 녹화 파일 경로를 검증함. Pi 3의 카메라와 실물 성능은 검증 전임.**
+## 프로젝트는 어디까지 왔는가
 
-[원래 PDF와 현재 구현 대조](docs/readiness-audit.md): 실제 서보 추종·레이저 점 검출·B 네 축 통합은 아직 구현 또는 검증되지 않음. [정지·이동 재시험](logs/experiments/2026-11-23-readiness-audit.md)에서 정지 사진 미검출과 방해 물체 오검출을 재확인함. [시연의 주장과 증거](docs/demo-evidence-plan.md)를 분리함.
+**실물 Pi 3에서 녹화 프레임 한 장의 테니스공 검출과 OpenCV 설치를 확인함.** 학생이 촬영한 영상으로 맥에서 노트북 시연 화면을 검증함. 현재 Pi에서 320 모델로 이동 영상과 공 없는 영상을 각각 처리하는 단계임. [진행 순서와 판단 근거](docs/project-progress.md) · [Pi 설치와 재현 방법](docs/vision-runbook.md)
 
-학생이 제안한 YOLO를 HSV와 SSDLite 등과 비교함. [실험 결과](logs/experiments/2026-11-23-detector-screening.md)에 성공·오검출·실패 조건을 정리함. Mac에서 준비한 YOLO26n NCNN 320을 첫 Pi 후보로 추천함. [재현과 실행 방법](docs/yolo-quickstart.md)
-
-[지금 할 일 체크리스트](docs/student-next-actions.md)에 학생의 촬영·부품·Pi 확인과 에이전트의 분석 작업을 적음. [연속 영상 시험](logs/experiments/2026-11-23-continuous-preview.md)에 가벼운 NCNN 실행 경로와 방해 물체 오검출을 기록함.
-
-[카메라 관측대 조립 순서](docs/camera-assembly.md)에 프레임을 맞춰보는 단계부터 목재 배치, 영상 확인, 한 축씩 시험하는 순서와 완료 기준을 둠.
-
-[조립 전 실행과 문제 해결](docs/vision-runbook.md)에 첫 Pi용 프로필, FP16 시험 프로필, 모델 복사 검증과 영상 사전 확인 명령을 둠. [모델 설정 비교 결과](logs/experiments/2026-11-23-preassembly-tuning.md)와 [시제품 이미지 생성 기록](docs/prototype-concept.md)을 확인할 수 있음.
-
-[손으로 받치지 않는 시연](docs/hands-free-demo.md)에 카메라 고정 높이 확인, 시연 단계와 입력 영상 저장 방법을 정리함. [입력 지연 모의 시험](logs/experiments/2026-11-23-camera-stream-simulation.md)에서 최신 프레임과 순서대로 쌓는 방식의 차이를 확인함.
+학생이 배치와 YOLO 적용을 제안하고 평가 영상을 직접 촬영함. 실험에서는 전용 학습 모델의 검출과 공이 없을 때의 오검출을 함께 비교해, 사전학습 YOLO26n을 첫 Pi 시험 모델로 사용함. 실제 장치의 연속 시연은 현장에서 확인할 단계임. [모델 비교](logs/experiments/2026-11-30-public-tennis-data.md) · [시연의 주장과 증거](docs/demo-evidence-plan.md)
 
 ## 처음 읽을 문서
 
@@ -25,8 +17,8 @@
 5. [좌표와 제어 구조](docs/frames.md) · [현재 다음 작업](handoff.md)
 6. [보유품 배정과 브래킷·구매 판단](docs/hardware-plan.md) · [인식 비교 계획](docs/detector-evaluation-plan.md)
 7. [개발일지](docs/devlog/2026-11-20.md) · [별도 비공개 블로그형 문서](https://chatgpt.com/space/page_f5179418e5b881919361fd0dbbdad776)
-
 8. [3D와 부족 부품 안내](docs/parts-visual-guide.md) · [공개 프로젝트에서 적용할 장점](docs/reference-practices.md)
+9. [학생과 Codex의 할 일](docs/student-next-actions.md) · [카메라 관측대 조립](docs/camera-assembly.md) · [작업대 시연](docs/hands-free-demo.md)
 
 [2026-11-24 B 구조 평가](docs/b-structure-feasibility.md): 학생이 PDF 과제만 수행한다고 명확히 함. 축 구성의 가능성과 9개 가정 조건의 정적 하중을 검토함. 광학 정확도나 실제 구동을 검증한 결과는 아님.
 

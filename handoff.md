@@ -1,6 +1,6 @@
 # Handoff — Pi 검출과 카메라 한 축 시험
 
-**상태** 학생 검토 전임. **기록 시각** 2026-11-30 02:59 +0900
+**상태** 학생 검토 전임. **기록 시각** 2026-11-30 03:04 +0900
 
 ## 확정
 - 학생이 Pi 3에서 NCNN 320 오프라인 단일 프레임 검출 성공을 확인함. 점수 0.8008, 첫 추론 311.6 ms임. Pi의 패키지 서버 이름 조회 실패는 SSH 프록시로 우회했고, 학생이 OpenCV 설치 완료를 확인함. [설치와 실물 기록](docs/vision-runbook.md#패키지-서버-이름-조회가-실패할-때)
@@ -38,5 +38,6 @@
 
 ## 기록
 
+- [프로젝트 진행 순서와 판단 근거](docs/project-progress.md) · [형상관리 사례 적용](docs/workflow-review.md#진행-기록을-읽기-쉽게-정리한-방법)
 - [이미지와 보유 여부](docs/prototype-concept.md) · [강의실 후보](docs/classroom-parts-2026-11-23.md) · [학생 할 일](docs/student-next-actions.md)
 - [Pi 입력·설정 안내](docs/vision-runbook.md) · [과제 대조](docs/readiness-audit.md) · [점검 회의록](docs/meeting-notes/2026-11-24-1023-parts-and-workflow-review.md)
