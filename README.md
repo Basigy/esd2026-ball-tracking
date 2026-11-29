@@ -4,7 +4,7 @@
 
 ## 프로젝트는 어디까지 왔는가
 
-**실물 Pi 3에서 YOLO 320으로 녹화 영상 두 편의 511프레임을 처리함.** 이번 공 없는 영상 218프레임에서 오검출은 0건이었음. 학생이 Pi 카메라의 실시간 영상과 검출 표시를 노트북에서 확인했으며, 실제 처리 속도는 저장된 실행 요약의 확인을 기다림. [진행 순서와 판단 근거](docs/project-progress.md) · [첫 카메라 연결](logs/experiments/2026-11-30-pi3-camera-preview.md)
+**학생이 Pi 3의 실시간 카메라 영상과 YOLO 검출을 노트북에서 확인함.** 첫 카메라 시험에서 수신 28.08fps, YOLO 처리 2.71fps임. 앞선 녹화 시험의 공 없는 영상 218장에서는 오검출 0건이었음. [진행 순서와 판단 근거](docs/project-progress.md) · [첫 카메라 실측](logs/experiments/2026-11-30-pi3-camera-preview.md)
 
 학생이 배치와 YOLO 적용을 제안하고 평가 영상을 직접 촬영함. 실험에서는 전용 학습 모델의 검출과 공이 없을 때의 오검출을 함께 비교해, 사전학습 YOLO26n을 첫 Pi 시험 모델로 사용함. 실제 장치의 연속 시연은 현장에서 확인할 단계임. [모델 비교](logs/experiments/2026-11-30-public-tennis-data.md) · [시연의 주장과 증거](docs/demo-evidence-plan.md)
 
