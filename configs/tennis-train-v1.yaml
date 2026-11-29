@@ -1,0 +1,17 @@
+# Initial offline fine-tuning configuration. Run from the repository root.
+# Capture and review tennis_ball labels before creating the local data.yaml.
+task: detect
+mode: train
+model: .local/models/yolo26n.pt
+data: .local/datasets/tennis-v1/data.yaml
+imgsz: 320
+epochs: 50
+patience: 10
+batch: 4
+device: cpu
+workers: 0
+seed: 0
+project: .local/train-runs
+name: tennis-v1
+exist_ok: false
+plots: true
