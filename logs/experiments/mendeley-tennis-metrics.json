@@ -1,0 +1,28 @@
+{
+  "data_doi": "10.17632/ppr8rdw98w.2",
+  "data_license": "CC-BY-4.0",
+  "public_train_images": 21,
+  "train_images": 60,
+  "epochs": 12,
+  "batch_size": 4,
+  "train_device": "Mac CPU",
+  "imgsz": 320,
+  "score_threshold": 0.25,
+  "min_iou": 0.5,
+  "checkpoint_sha256": "cab6413d5143085a98f1bb65caf913e2eb9b0d3fae77538fc501cf5233fa52fe",
+  "heldout_clips": {
+    "moving": {
+      "hit": 17
+    },
+    "occluded": {
+      "true_negative": 8
+    },
+    "stable": {
+      "hit": 18
+    },
+    "empty": {
+      "true_negative": 139,
+      "false_positive": 79
+    }
+  }
+}
