@@ -93,12 +93,12 @@ def open_source(args):
         capture.release()
 
 
-def resize_for_detection(frame):
+def resize_for_detection(frame, max_width=CAPTURE_SIZE[0]):
     height, width = frame.shape[:2]
-    if width <= CAPTURE_SIZE[0]:
+    if width <= max_width:
         return frame
-    scaled_height = max(1, round(height * CAPTURE_SIZE[0] / width))
-    return cv2.resize(frame, (CAPTURE_SIZE[0], scaled_height), interpolation=cv2.INTER_AREA)
+    scaled_height = max(1, round(height * max_width / width))
+    return cv2.resize(frame, (max_width, scaled_height), interpolation=cv2.INTER_AREA)
 
 
 def save_preview(path: Path, frame: np.ndarray, ball: Ball | None, tick: int, synthetic: bool):

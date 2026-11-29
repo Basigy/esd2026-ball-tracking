@@ -1,0 +1,131 @@
+{
+  "decoded_frames": {
+    "tennis-demo-motion": 293,
+    "tennis-demo-empty": 218
+  },
+  "pytorch_iou_at_0_5": {
+    "YOLO26n-320": {
+      "moving": {
+        "hit": 15,
+        "miss": 2
+      },
+      "occluded": {
+        "true_negative": 8
+      },
+      "stable": {
+        "hit": 18
+      },
+      "empty": {
+        "true_negative": 217,
+        "false_positive": 1
+      }
+    },
+    "YOLO26n-640": {
+      "moving": {
+        "hit": 14,
+        "miss": 3
+      },
+      "occluded": {
+        "true_negative": 8
+      },
+      "stable": {
+        "hit": 18
+      },
+      "empty": {
+        "true_negative": 216,
+        "false_positive": 2
+      }
+    },
+    "YOLO11n-320": {
+      "moving": {
+        "miss": 4,
+        "hit": 13
+      },
+      "occluded": {
+        "true_negative": 8
+      },
+      "stable": {
+        "hit": 18
+      },
+      "empty": {
+        "true_negative": 218
+      }
+    },
+    "tennis-hard-negatives-320": {
+      "moving": {
+        "hit": 17
+      },
+      "occluded": {
+        "true_negative": 8
+      },
+      "stable": {
+        "hit": 18
+      },
+      "empty": {
+        "true_negative": 72,
+        "false_positive": 146
+      }
+    }
+  },
+  "ncnn_center_in_reference_box": {
+    "320": {
+      "sample_center_results": {
+        "moving": {
+          "hit": 15,
+          "miss": 2
+        },
+        "occluded": {
+          "true_negative": 8
+        },
+        "stable": {
+          "hit": 18
+        },
+        "empty": {
+          "true_negative": 218
+        }
+      },
+      "mean_inference_ms": {
+        "tennis-demo-motion": 10.609934713577044,
+        "tennis-demo-empty": 10.437838094514035
+      },
+      "clips_sha256": {
+        "tennis-demo-motion": "ea78d4f1f73f7a2e8fef66e02c1b3f980f7fa7afb79bf3574e3f39b68eb06c9b",
+        "tennis-demo-empty": "ee41dbeb9d5aa512231352ea10b8e66080198dc87854bdb9eedc9acc94dc82fe"
+      },
+      "preflight_frame_size": [
+        320,
+        180
+      ]
+    },
+    "640": {
+      "sample_center_results": {
+        "moving": {
+          "hit": 14,
+          "miss": 3
+        },
+        "occluded": {
+          "true_negative": 8
+        },
+        "stable": {
+          "hit": 18
+        },
+        "empty": {
+          "true_negative": 217,
+          "false_positive": 1
+        }
+      },
+      "mean_inference_ms": {
+        "tennis-demo-motion": 38.19316960775863,
+        "tennis-demo-empty": 38.02653132732787
+      },
+      "clips_sha256": {
+        "tennis-demo-motion": "ea78d4f1f73f7a2e8fef66e02c1b3f980f7fa7afb79bf3574e3f39b68eb06c9b",
+        "tennis-demo-empty": "ee41dbeb9d5aa512231352ea10b8e66080198dc87854bdb9eedc9acc94dc82fe"
+      },
+      "preflight_frame_size": [
+        640,
+        360
+      ]
+    }
+  }
+}

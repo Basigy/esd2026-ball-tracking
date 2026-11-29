@@ -13,7 +13,7 @@ import struct
 from time import perf_counter
 
 from .ball import HsvBallDetector, HsvConfig
-from .observe import cv2, opencv_frames, resize_for_detection
+from .observe import CAPTURE_SIZE, cv2, opencv_frames, resize_for_detection
 from .run_profile import hash_file, model_hashes, resolve_settings
 
 
@@ -132,7 +132,7 @@ def preflight(args, details):
         frame = next(frames, None)
         if frame is None:
             raise ValueError("No frames were decoded. Check the input and codec.")
-        image = resize_for_detection(frame)
+        image = resize_for_detection(frame, max(CAPTURE_SIZE[0], args.imgsz))
     predict, runtime = load_predictor(args)
     candidate, _ = predict(image)
     report = {
@@ -152,12 +152,13 @@ def compare(args, details):
     )
     counts = dict(frames=0, hsv_detected_frames=0, yolo_detected_frames=0, disagreements=0)
     hsv_ms_sum = yolo_ms_sum = 0.0
+    input_width = max(CAPTURE_SIZE[0], args.imgsz)
     args.out.mkdir(parents=True, exist_ok=False)
     with file_frames(args) as frames, (args.out / "comparison.csv").open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for tick, frame in enumerate(frames):
-            image = resize_for_detection(frame)
+            image = resize_for_detection(frame, input_width)
             height, width = image.shape[:2]
             if tick == 0:
                 detector.detect(image)
