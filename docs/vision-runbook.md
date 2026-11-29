@@ -14,12 +14,37 @@
 
 사전 확인은 해시를 검증하고 첫 프레임을 실제로 읽어 추론함. 첫 장에 공이 없으면 `first_frame_detected: false`가 정상임. 본시험은 새 출력 경로에 CSV와 미리보기를 기록함. `summary.json`의 `status: complete`가 정상 종료 기준임. 적용된 설정과 버전, 입력 파일과 모델의 해시를 요약에 남김.
 
-## Pi 3에서 320과 640 파일 입력 비교
+## Raspberry Pi 3의 32비트 환경 설치
 
-Mac에서 만든 NCNN 모델 묶음을 Pi로 복사한 뒤 저장소 루트에서 풂. 묶음은 각 프로필의 경로에 해당하는 매개변수·가중치·메타데이터를 포함함. 아래 명령은 Pi 홈에 촬영 영상이 있고, `.venv-ncnn`에서 순수 NCNN 명령을 사용할 수 있을 때 실행함.
+학생이 확인한 환경은 Raspberry Pi 3 Model B Rev 1.2, Raspbian 13.6 (trixie) 32비트 사용자 환경, Python 3.13.5임. NCNN 1.0.20261020은 CPython 3.13용 Linux ARMv7l 설치 파일을 배포함. 가상환경에 NCNN을 설치하고 배포판의 OpenCV·NumPy·PyYAML을 사용함. [PyPI 배포 파일](https://pypi.org/project/ncnn/1.0.20261020/#files)
+
+기존 저장소와 모델을 사용하면 저장소 루트에서 실행함. 설치 파일과 두 촬영 영상이 포함된 로컬 시험 묶음을 사용하면 묶음을 푼 `esd-pi3-check` 폴더에서 실행함.
 
 ```bash
-unzip -n ~/pi3-yolo26n-320-640.zip
+sudo apt update
+sudo apt install -y --no-install-recommends python3-venv python3-opencv python3-yaml unzip
+python3 -m venv --system-site-packages .venv-ncnn
+.venv-ncnn/bin/python -m pip install --only-binary=:all: --no-deps ncnn==1.0.20261020
+.venv-ncnn/bin/python -c 'import cv2, ncnn, numpy, yaml; print("NCNN", ncnn.__version__, "OpenCV", cv2.__version__)'
+```
+
+로컬 시험 묶음을 사용할 때는 위 pip 설치 명령에서 패키지 이름을 묶음의 파일로 바꿈.
+
+```bash
+.venv-ncnn/bin/python -m pip install --no-index --no-deps runtime/ncnn-1.0.20261020-cp313-cp313-manylinux_2_31_armv7l.whl
+.venv-ncnn/bin/python -m src.sensing.compare_detectors \
+  --profile configs/pi3-first.json --video inputs/tennis-demo-motion.h264 --preflight
+```
+
+묶음의 이동 영상은 첫 장에 공이 없는 상태로 시작함. `status: ready`와 `first_frame_detected: false`가 이 영상의 정상 사전 확인 결과임. 설치 파일이 플랫폼과 맞지 않는다고 표시되면 `dpkg --print-architecture`와 `getconf GNU_LIBC_VERSION` 출력 및 pip 오류를 함께 기록함. 실제 Pi의 추론 속도와 CSI 카메라 입력은 실물에서 측정함.
+
+## Pi 3에서 320과 640 파일 입력 비교
+
+로컬 시험 묶음에서는 `esd-pi3-check` 폴더에서 아래 명령을 실행함. 기존 저장소를 사용할 때는 모델 묶음 `pi3-yolo26n-320-640.zip`을 저장소 루트에 풀고, 촬영 영상을 둔 폴더로 `clip_dir`을 바꿈. 각 프로필에 맞는 매개변수·가중치·메타데이터를 함께 사용함.
+
+```bash
+clip_dir=inputs
+run_id=$(date +%Y%m%d-%H%M%S)
 for size in 320 640; do
   case "$size" in
     320) profile=configs/pi3-first.json ;;
@@ -27,7 +52,7 @@ for size in 320 640; do
   esac
   for clip in tennis-demo-motion tennis-demo-empty; do
     .venv-ncnn/bin/python -m src.sensing.compare_detectors \
-      --profile "$profile" --video "$HOME/$clip.h264" --out "logs/raw/pi-$size-$clip" || break
+      --profile "$profile" --video "$clip_dir/$clip.h264" --out "logs/raw/$run_id-$size-$clip" || break 2
   done
 done
 ```
