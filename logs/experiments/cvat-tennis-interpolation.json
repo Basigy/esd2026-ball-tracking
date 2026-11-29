@@ -1,0 +1,74 @@
+{
+  "task": 1,
+  "video_frames": 293,
+  "anchor_boxes": 4,
+  "independent_frame_boxes": 8,
+  "exported_boxes": 122,
+  "interpolation_checks": [
+    {
+      "frame": 40,
+      "condition": "near",
+      "iou": 0.9691482124610639
+    },
+    {
+      "frame": 48,
+      "condition": "near",
+      "iou": 0.964673863411935
+    },
+    {
+      "frame": 56,
+      "condition": "near",
+      "iou": 0.9322991642299063
+    },
+    {
+      "frame": 64,
+      "condition": "near",
+      "iou": 0.9046292630399296
+    },
+    {
+      "frame": 72,
+      "condition": "near",
+      "iou": 0.9232856482781958
+    },
+    {
+      "frame": 112,
+      "condition": "far",
+      "iou": 0.9815766919675124
+    },
+    {
+      "frame": 120,
+      "condition": "far",
+      "iou": 0.9880805721695696
+    },
+    {
+      "frame": 128,
+      "condition": "far",
+      "iou": 0.9017959141286082
+    },
+    {
+      "frame": 136,
+      "condition": "far",
+      "iou": 0.8867984711066162
+    },
+    {
+      "frame": 144,
+      "condition": "far",
+      "iou": 0.9510730526399864
+    },
+    {
+      "frame": 152,
+      "condition": "far",
+      "iou": 0.9887483565471041
+    },
+    {
+      "frame": 160,
+      "condition": "far",
+      "iou": 0.8839619719846301
+    }
+  ],
+  "cvat_version": "v2.84.0",
+  "cvat_git_sha": "a2faa79245d17c8659dacfc0d246e83e981815f2",
+  "mean_interpolation_iou": 0.9396725984970882,
+  "min_interpolation_iou": 0.8839619719846301,
+  "export_sha256": "3c455dc70bf0fe760c21d4531624cdccb5c336b6b5eb731c22f43c7c4811a1d5"
+}
