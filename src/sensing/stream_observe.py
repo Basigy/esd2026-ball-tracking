@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+from contextlib import nullcontext
 import csv
 from dataclasses import dataclass
 import json
@@ -11,6 +12,7 @@ from time import monotonic, sleep
 
 from .compare_detectors import describe_run, load_predictor, write_preview
 from .observe import cv2, np, open_source, resize_for_detection
+from .preview import PreviewServer
 from .run_profile import model_hashes, resolve_settings
 
 
@@ -105,7 +107,7 @@ def capture(args, buffer, stop, start):
             video_writer.release()
 
 
-def run(args, hashes):
+def run(args, hashes, preview=None):
     predict, runtime = load_predictor(args)
     # Model setup should not be counted as a delay caused by the input buffer.
     predict(np.full((180, 320, 3), 64, dtype=np.uint8))
@@ -132,6 +134,8 @@ def run(args, hashes):
                     sleep(args.delay_ms / 1000)
                 box, _ = predict(frame.image)
                 elapsed = (monotonic() - t0) * 1000
+                if preview is not None:
+                    preview.publish(frame.index, frame.image, box, elapsed)
                 height, width = frame.image.shape[:2]
                 row = dict(frame_id=frame.index, received_elapsed_s=frame.received_at - start,
                            age_at_start_ms=ages[-1], processing_ms=elapsed,
@@ -183,6 +187,7 @@ def main():
     parser.add_argument("--fifo-test", action="store_true", help="Benchmark an accumulating replay queue")
     parser.add_argument("--record", action="store_true", help="Record resized input frames as an MJPG file")
     parser.add_argument("--input-timeout-s", type=float, default=5)
+    parser.add_argument("--preview-port", type=int, help="Optional loopback-only browser preview")
     parser.set_defaults(demo=False, image=None, weights=None, imgsz=None, confidence=None,
                         native_ncnn=None, threads=None)
     args = parser.parse_args()
@@ -196,6 +201,8 @@ def main():
         parser.error("Injected delay and FIFO benchmarking require video replay")
     if args.fifo_test and args.frames > 300:
         parser.error("FIFO benchmarking is limited to 300 frames to bound memory")
+    if args.preview_port is not None and not 1024 <= args.preview_port <= 65535:
+        parser.error("Preview port must be in 1024–65535")
     try:
         expected_hashes = resolve_settings(args)
         if not args.native_ncnn or not args.weights.is_dir() or args.threads < 1:
@@ -204,7 +211,12 @@ def main():
             raise ValueError("Use a valid score and an NCNN image size that matches the export")
         if args.out.exists():
             raise ValueError("Output directory already exists")
-        run(args, model_hashes(args.weights, expected_hashes))
+        hashes = model_hashes(args.weights, expected_hashes)
+        preview = nullcontext()
+        if args.preview_port is not None:
+            preview = PreviewServer(args.preview_port, replay=args.video is not None)
+        with preview as server:
+            run(args, hashes, server)
     except (OSError, RuntimeError, ValueError, cv2.error) as exc:
         parser.exit(1, f"Stream observation failed: {exc}\n")
 

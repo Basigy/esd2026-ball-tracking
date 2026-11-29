@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>테니스공 인식 시연</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #151815;
+      --panel: #1e231e;
+      --rule: #394137;
+      --text: #f2f4eb;
+      --muted: #bdc7b6;
+      --accent: #dbfa81;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font: 16px/1.5 "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    }
+    main { max-width: 1440px; margin: auto; padding: clamp(24px, 4vw, 60px); }
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: clamp(28px, 4vw, 50px); line-height: 1.15; letter-spacing: -.045em; }
+    #mode { margin: 0 0 7px; color: var(--muted); font-size: 14px; }
+    #state {
+      margin: 0;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 8px 13px;
+      background: var(--panel);
+      color: var(--muted);
+      font-weight: 700;
+    }
+    #state[data-state="detected"] { color: var(--accent); border-color: #7e904c; }
+    .feeds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    figure { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 9px; overflow: hidden; }
+    figcaption { padding: 12px 16px; font-size: 15px; font-weight: 700; }
+    canvas { display: block; width: 100%; height: auto; background: #0b0e0a; }
+    dl {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0 0;
+      padding: 16px 20px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    dt { color: var(--muted); font-size: 13px; }
+    dd { margin: 2px 0 0; font-variant-numeric: tabular-nums; font-size: 20px; }
+    @media (max-width: 700px) {
+      .feeds { grid-template-columns: 1fr; gap: 12px; }
+      dl { grid-template-columns: 1fr 1fr; gap: 16px; padding-inline: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p id="mode">영상 연결 대기</p>
+        <h1>테니스공 인식 시연</h1>
+      </div>
+      <p id="state" role="status">첫 프레임 대기</p>
+    </header>
+    <section class="feeds" aria-label="같은 프레임의 원본과 검출 결과">
+      <figure>
+        <figcaption>카메라 영상</figcaption>
+        <canvas id="raw" width="320" height="180" role="img" aria-label="검출 표시를 넣지 않은 영상"></canvas>
+      </figure>
+      <figure>
+        <figcaption>YOLO 검출 화면</figcaption>
+        <canvas id="overlay" width="320" height="180" role="img" aria-label="공의 검출 상자와 중심을 표시한 영상"></canvas>
+      </figure>
+    </section>
+    <dl>
+      <div><dt>프레임</dt><dd id="frame">–</dd></div>
+      <div><dt>공 중심 (px)</dt><dd id="center">–</dd></div>
+      <div><dt>검출 점수</dt><dd id="score">–</dd></div>
+      <div><dt>검출 시간</dt><dd id="time">–</dd></div>
+    </dl>
+  </main>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const raw = byId("raw").getContext("2d");
+    const overlay = byId("overlay").getContext("2d");
+    const state = byId("state");
+    let lastFrame = null;
+    let lastUpdate = performance.now();
+    let seenBall = false;
+
+    function showState(kind, label) {
+      if (state.dataset.state !== kind) {
+        state.dataset.state = kind;
+        state.textContent = label;
+      }
+    }
+
+    function drawFrame(context, bitmap) {
+      const canvas = context.canvas;
+      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+      }
+      context.drawImage(bitmap, 0, 0);
+    }
+
+    function drawBox(box) {
+      const [x1, y1, x2, y2, score] = box;
+      const cx = (x1 + x2) / 2;
+      const cy = (y1 + y2) / 2;
+      const percent = Math.round(score * 100) + "%";
+      overlay.strokeStyle = "#dbfa81";
+      overlay.lineWidth = 1.2;
+      overlay.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      overlay.beginPath();
+      overlay.moveTo(cx - 4, cy);
+      overlay.lineTo(cx + 4, cy);
+      overlay.moveTo(cx, cy - 4);
+      overlay.lineTo(cx, cy + 4);
+      overlay.stroke();
+      overlay.font = 'bold 9px "Apple SD Gothic Neo", system-ui, sans-serif';
+      const labelWidth = overlay.measureText(percent).width + 8;
+      const labelX = Math.max(0, Math.min(x1, overlay.canvas.width - labelWidth));
+      const labelY = Math.max(0, y1 - 13);
+      overlay.fillStyle = "#dbfa81";
+      overlay.fillRect(labelX, labelY, labelWidth, 13);
+      overlay.fillStyle = "#19210b";
+      overlay.fillText(percent, labelX + 4, labelY + 9);
+      byId("center").textContent = Math.round(cx) + ", " + Math.round(cy);
+      byId("score").textContent = percent;
+    }
+
+    function display(bitmap, packet) {
+      drawFrame(raw, bitmap);
+      drawFrame(overlay, bitmap);
+      if (packet.box) {
+        drawBox(packet.box);
+        showState("detected", "공 감지");
+        seenBall = true;
+      } else {
+        showState("search", seenBall ? "공이 보이지 않음" : "공 찾는 중");
+        byId("center").textContent = "–";
+        byId("score").textContent = "–";
+      }
+      byId("mode").textContent = packet.mode === "replay" ? "녹화 영상 재생" : "실시간 카메라";
+      byId("frame").textContent = packet.frame_id;
+      byId("time").textContent = packet.processing_ms.toFixed(1) + " ms";
+      lastFrame = packet.frame_id;
+      lastUpdate = performance.now();
+    }
+
+    async function refresh() {
+      try {
+        const suffix = lastFrame === null ? "" : "?after=" + lastFrame;
+        const response = await fetch("/frame" + suffix, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(2000)
+        });
+        if (response.status !== 204) {
+          if (!response.ok) throw new Error("Preview unavailable");
+          const packet = JSON.parse(response.headers.get("X-Observation"));
+          const bitmap = await createImageBitmap(await response.blob());
+          try {
+            display(bitmap, packet);
+          } finally {
+            bitmap.close();
+          }
+        } else if (performance.now() - lastUpdate > 2500 && lastFrame !== null) {
+          showState("stalled", "새 프레임 대기 · 마지막 화면");
+        }
+      } catch {
+        showState("offline", lastFrame === null ? "영상 연결 대기" : "연결 종료 · 마지막 화면");
+      } finally {
+        setTimeout(refresh, 85);
+      }
+    }
+    refresh();
+  </script>
+</body>
+</html>
