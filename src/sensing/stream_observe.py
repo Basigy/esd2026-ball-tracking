@@ -188,8 +188,9 @@ def main():
     parser.add_argument("--record", action="store_true", help="Record resized input frames as an MJPG file")
     parser.add_argument("--input-timeout-s", type=float, default=5)
     parser.add_argument("--preview-port", type=int, help="Optional loopback-only browser preview")
+    parser.add_argument("--threads", type=int, help="Override the NCNN thread count in the profile")
     parser.set_defaults(demo=False, image=None, weights=None, imgsz=None, confidence=None,
-                        native_ncnn=None, threads=None)
+                        native_ncnn=None)
     args = parser.parse_args()
     if args.frames < 1 or not 0 < args.fps <= 120 or not 0 < args.input_timeout_s <= 60:
         parser.error("Check frame limit, replay FPS (0–120) and input timeout (0–60 s)")

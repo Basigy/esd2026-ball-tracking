@@ -167,6 +167,8 @@ pi_clutter_out="logs/raw/$(date +%Y%m%d-%H%M%S)-csi-clutter"
 
 `captured.avi`의 영상과 `capture.csv`·`stream.csv`의 프레임 번호를 대조함. 맥에서 같은 경로로 28프레임을 재생해 녹화본과 두 CSV를 확인함. 재등장 시간은 녹화본의 재생 속도 대신 CSV의 수신 시각으로 비교함. 기록 기능은 추가 작업이므로 이 실행의 속도는 녹화 옵션을 끈 첫 실시간 시험과 따로 해석함.
 
+Pi의 스레드 비교용 실시간 실행은 동일한 카메라 명령 뒤에 `--threads`를 붙여 수를 지정함. 초기 시험 묶음에서는 `esd-pi3-performance-update.zip`을 홈으로 복사하고 시험 폴더에서 `unzip -o ~/esd-pi3-performance-update.zip`으로 실시간 CLI와 미리보기 코드를 적용함. 파일 입력 비교의 `--threads`는 초기 묶음에도 있음. [스레드 비교 명령과 판정 기준](../logs/experiments/2026-11-30-performance-tuning.md#1-pi의-검출-속도를-높이는-시험)
+
 - 공이 흐려지면 조명·초점·카메라와 공 사이 거리를 먼저 확인함. 카메라가 자동 초점을 지원하면 초점 영역 또는 거리를 확인할 수 있음. [Raspberry Pi 초점 옵션](https://www.raspberrypi.com/documentation/accessories/camera-software.html#autofocus-window)
 - 공 윤곽이 선명한데 검출이 빠지면 같은 저장 영상에서 기존 점수 0.25와 낮춘 설정을 비교하고, 물체만 있는 구간의 오검출도 확인함. [Ultralytics 검출 점수 안내](https://docs.ultralytics.com/guides/finetuning-guide)
 - 선명하게 찍힌 특정 조건에서 실패가 반복되면 그 조건의 공 사진과 비슷한 물체만 보이는 장면을 함께 모아 추가 학습을 검토함. 학습용 촬영과 평가용 촬영을 분리함. 기존 공 없는 검증 영상에서 전용 모델과 사전학습 모델의 오검출 차이도 함께 참고함. [기존 학습 비교](../logs/experiments/2026-11-30-public-tennis-data.md)

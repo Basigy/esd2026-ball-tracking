@@ -1,0 +1,215 @@
+{
+  "320": {
+    "input_sha256": {
+      "motion": "ea78d4f1f73f7a2e8fef66e02c1b3f980f7fa7afb79bf3574e3f39b68eb06c9b",
+      "empty": "ee41dbeb9d5aa512231352ea10b8e66080198dc87854bdb9eedc9acc94dc82fe"
+    },
+    "model_files_sha256": {
+      "model.ncnn.param": "906bfc2faab37ce4f351cd31dd3247e74e1c4c48b65fc2f133bdd477e52a9159",
+      "model.ncnn.bin": "46b25571cb0d1edfba4c977927c37dde751cb9a84438cc3968ca47c96e77d9ed",
+      "metadata.yaml": "24950933c11d05de8bce8b2736cc9f7c235bdafc26f257c2786903a1c73c1231"
+    },
+    "mean_yolo_ms_on_mac": {
+      "motion": 9.384716573380496,
+      "empty": 9.674680408266761
+    },
+    "thresholds": {
+      "0.25": {
+        "moving": [
+          15,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          0,
+          218
+        ]
+      },
+      "0.2": {
+        "moving": [
+          15,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          1,
+          218
+        ]
+      },
+      "0.15": {
+        "moving": [
+          15,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          2,
+          218
+        ]
+      }
+    }
+  },
+  "288": {
+    "input_sha256": {
+      "motion": "ea78d4f1f73f7a2e8fef66e02c1b3f980f7fa7afb79bf3574e3f39b68eb06c9b",
+      "empty": "ee41dbeb9d5aa512231352ea10b8e66080198dc87854bdb9eedc9acc94dc82fe"
+    },
+    "model_files_sha256": {
+      "model.ncnn.param": "a0f762f49f54e0226864872c2892a97483c6f2f44d7168587df6dd1f99db7a08",
+      "model.ncnn.bin": "b5b86adf05835b098e7a4a29e3d09472f30b3377dcfd5ef3fbc05b4afbfe8637",
+      "metadata.yaml": "7aa1a228b73a8205e7c1d59ce1ed400ea2b889ed88f86d7adc976c544f9142d9"
+    },
+    "mean_yolo_ms_on_mac": {
+      "motion": 7.990215856649173,
+      "empty": 8.058356082543519
+    },
+    "thresholds": {
+      "0.25": {
+        "moving": [
+          14,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          0,
+          218
+        ]
+      },
+      "0.2": {
+        "moving": [
+          14,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          2,
+          218
+        ]
+      },
+      "0.15": {
+        "moving": [
+          15,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          4,
+          218
+        ]
+      }
+    }
+  },
+  "256": {
+    "input_sha256": {
+      "motion": "ea78d4f1f73f7a2e8fef66e02c1b3f980f7fa7afb79bf3574e3f39b68eb06c9b",
+      "empty": "ee41dbeb9d5aa512231352ea10b8e66080198dc87854bdb9eedc9acc94dc82fe"
+    },
+    "model_files_sha256": {
+      "model.ncnn.param": "cba184d506ea084ef5f417a464cf3a4b39dfabc0ce1b6b38555820109eb94f43",
+      "model.ncnn.bin": "c9258526b4c1ecccf919fc79ff2484eb21c7737e159bec3dca3938565916e0c5",
+      "metadata.yaml": "336238086fb7d1d11183b7f2a1c3d11d912673e119e14cd16776d675327c1a00"
+    },
+    "mean_yolo_ms_on_mac": {
+      "motion": 6.631945822526599,
+      "empty": 6.889239495413518
+    },
+    "thresholds": {
+      "0.25": {
+        "moving": [
+          13,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          0,
+          218
+        ]
+      },
+      "0.2": {
+        "moving": [
+          13,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          0,
+          218
+        ]
+      },
+      "0.15": {
+        "moving": [
+          13,
+          17
+        ],
+        "occluded": [
+          0,
+          8
+        ],
+        "stable": [
+          18,
+          18
+        ],
+        "empty": [
+          0,
+          218
+        ]
+      }
+    }
+  }
+}
