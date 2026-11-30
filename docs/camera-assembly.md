@@ -68,6 +68,8 @@
 
 학생 사진의 검은 모듈은 DC 잭과 3.3 V·5 V 선택 점퍼가 있는 MB102 계열로 보임. 사진에서 정확한 모델·출력 전류는 확인되지 않음. 비교한 MB102 모델의 최대 출력은 700 mA임. 카메라용 서보 전원은 별도 안정화 전원을 사용하고, 브레드보드는 GPIO 확장판과 I²C 신호 연결에만 사용함. 파란 PCA9685의 빨간 LED는 서보 전원 전압의 확인값으로 사용하지 않음. [비교한 MB102 제품 사양](https://www.sunfounder.com/products/mb102-breadboard-power-module)
 
+[AI 조립 그림](assets/camera-servo-assembly-illustration.png)은 전원 분리, 녹색 단자, 서보 플러그를 찾아보는 참고용임. 실제 결선에서는 부품에 인쇄된 단자명과 아래 결선도를 대조함.
+
 ![Pi 3, PCA9685와 카메라 서보 한 개의 결선도](assets/camera-servo-wiring.png)
 
 1. Pi를 종료하고 전원 두 곳을 분리함. 브레드보드 검은 모듈의 DC 플러그를 뺀 상태에서 기존 I²C 네 선을 GPIO 확장판과 PCA9685의 글자로 대조함.
