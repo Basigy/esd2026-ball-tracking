@@ -31,7 +31,32 @@ for n in 2 3 4; do
 done
 ```
 
-가장 빠른 후보와 기존 2개를 실제 카메라에서 각각 세 번 비교함. 같은 구도·같은 시작 조건에서 `--csi --frames 900`으로 실행하고 `--threads`만 바꿈. 실시간 CLI에 기존 프로필의 스레드 수를 덮어쓰는 옵션을 추가했고, 맥에서 3·4개 모두 정상 적용을 확인함. [노트북 화면 실행 방법](../../docs/vision-runbook.md#노트북에서-원본과-yolo-함께-보기)
+### Pi 녹화 영상의 스레드 실측
+
+2026-11-30 20:30 +0900 기록. 학생이 실물 Pi에서 세 후보를 각각 한 번 실행하고 요약을 전달함. `inputs/tennis-demo-motion.h264`의 첫 90프레임과 NCNN 320, 점수 0.25를 사용함. 결과 위치는 `logs/raw/thread-check-20261130-033742/` 아래 각 스레드 번호 폴더임.
+
+| 스레드 | 처리 프레임 | 검출 출력 프레임 | 평균 YOLO 처리 시간 |
+|---|---:|---:|---:|
+| 2 | 90 | 24 | 320.0125 ms |
+| 3 | 90 | 24 | 292.2241 ms |
+| 4 | 90 | 24 | 229.1010 ms |
+
+4개는 2개보다 평균 90.91 ms, 28.41% 짧았음. 세 실행의 전체 검출 출력 수가 같았음. 이번 비교 수치는 YOLO 처리 구간이며 카메라 실시간 처리율은 따로 측정함. 개별 프레임의 검출 일치는 CSV 대조 항목임.
+
+### 4스레드 실시간 시험
+
+가장 빠른 후보인 4개를 실시간 카메라에서 먼저 확인함. 전후 비교는 같은 구도·같은 시작 조건에서 2개와 4개를 각각 세 번 적용함. 이전 시험 묶음에서도 실행할 수 있게 기준 프로필에서 시험용 파일을 생성함. [노트북 화면 실행 방법](../../docs/vision-runbook.md#노트북에서-원본과-yolo-함께-보기)
+
+```bash
+cd ~/esd-pi3-check &&
+pi_trial_profile=$(mktemp /tmp/esd-pi3-t4.XXXXXX) &&
+sed 's/"threads": 2/"threads": 4/' configs/pi3-first.json > "$pi_trial_profile" &&
+pi_live_out="logs/raw/$(date +%Y%m%d-%H%M%S)-csi-320-t4" &&
+.venv-ncnn/bin/python -m src.sensing.stream_observe \
+  --csi --frames 900 --profile "$pi_trial_profile" \
+  --out "$pi_live_out" --preview-port 8765 &&
+grep -E '"(status|threads|received|processed|detected|elapsed_s)"' "$pi_live_out/summary.json"
+```
 
 **프로젝트 채택 기준 제안** — 실시간 검출 처리율 중앙값을 기존 2.80fps에서 **3.3fps 이상**으로 높이고, 공이 다시 나타나는 장면의 누락이나 공 없는 구간의 오검출이 늘지 않을 때 채택함. 수신율은 카메라 상태를 비교하는 항목으로 함께 기록함. 로그의 `processed / elapsed_s`가 검출 처리율임.
 
