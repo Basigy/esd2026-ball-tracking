@@ -34,7 +34,7 @@
 
 학생이 카메라 옆 자리가 있다고 확인함. `IMG_2670`의 오른쪽 세로 슬롯 뒤에는 파란 서보가 가까이 보임. [앞판에 대는 종이 받침 본](assets/b-front-plate-paper-fit.png)으로 앞면에서 발이 닿는 부분과 옆으로 나올 폭을 먼저 표시함. 전원을 분리한 상태에서 뒤쪽 서보·전선과의 간섭도 확인함. 슬롯의 체결 용도, 뒤 여유, 모듈 치수 및 실제 고정 방식은 확인 전임.
 
-`IMG_2660`의 Camera Module 3 포장 표기와 Pi의 IMX708 로그가 일치함. 카메라 기판의 외형은 제조사 도면의 25 × 24 mm를 기준으로 검토하고 체결할 구멍은 실물에서 대조함. 레이저의 외경 또는 기판 구멍을 판독할 수 있는 사진은 기존 첨부에서 확인되지 않음. [Camera Module 3 외형 도면](https://pip-assets.raspberrypi.com/categories/786-raspberry-pi-camera-module-3/documents/RP-008151-DS-1-camera-module-3-product-brief.pdf#page=4)
+`IMG_2660`의 Camera Module 3 포장 표기와 Pi의 IMX708 로그가 일치함. 카메라 기판의 외형은 제조사 도면의 25 × 24 mm를 기준으로 검토하고 체결할 구멍은 실물에서 대조함. 학생이 제공한 레이저 형태 예시를 반영해 [기판형 받침 새 그림](assets/pcb-laser-holder-dry-fit.png)을 작성함. 레이저 실물의 외형 치수·체결홀·전원은 확인 전임. [Camera Module 3 외형 도면](https://pip-assets.raspberrypi.com/categories/786-raspberry-pi-camera-module-3/documents/RP-008151-DS-1-camera-module-3-product-brief.pdf#page=4)
 
 공통축은 보유 MG90S 2개로 카메라 기본형부터 평가함. Hitec은 학생 보유품에서 제외함. [최신 사진 판독과 구매 판단](mg90s-fit-check.md) 부품을 바꾸기 전에 움직이는 부분의 무게와 무게중심, 기구 지지, 배선을 확인함. [보유품과 가정 하중 결과](b-structure-feasibility.md)
 
