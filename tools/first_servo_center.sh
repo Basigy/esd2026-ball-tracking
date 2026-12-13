@@ -3,9 +3,19 @@
 set -euo pipefail
 
 if [[ ${1:-} != --run && ${1:-} != --sweep && ${1:-} != --sweep-wide && ${1:-} != --sweep-visible ]]; then
-  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep|--sweep-wide|--sweep-visible' >&2
+  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep|--sweep-wide|--sweep-visible [channel 0..3]' >&2
   exit 2
 fi
+
+channel=${2:-0}
+if [[ ! $channel =~ ^[0-3]$ ]]; then
+  echo 'Only channels 0..3 are allowed for this bench test.' >&2
+  exit 2
+fi
+on_l=$((0x06 + 4 * channel))
+on_h=$((on_l + 1))
+off_l=$((on_l + 2))
+off_h=$((on_l + 3))
 
 if [[ ! -e /dev/i2c-1 ]]; then
   echo 'Missing /dev/i2c-1; check I2C setup.' >&2
@@ -21,7 +31,7 @@ if [[ ! -r /dev/i2c-1 || ! -w /dev/i2c-1 ]]; then
 fi
 
 off() {
-  "${set_cmd[@]}" -y 1 0x40 0x09 0x10 >/dev/null 2>&1 || true
+  "${set_cmd[@]}" -y 1 0x40 "$off_h" 0x10 >/dev/null 2>&1 || true
 }
 trap off EXIT
 trap 'exit 130' INT TERM
@@ -40,17 +50,17 @@ sleep_mode=$((awake_mode | 0x10))
 sleep 0.01
 "${set_cmd[@]}" -y 1 0x40 0x00 "$((awake_mode | 0xA0))"
 
-# CH0: center 307 ticks (~1.50 ms); small sweep 297/317/307 ticks
+# Selected channel: center 307 ticks (~1.50 ms); small sweep 297/317/307 ticks
 # (~1.45/1.55/1.50 ms); wider sweep 287/328/307 ticks
 # (~1.40/1.60/1.50 ms). Visible sweep uses 307/266/348/307 ticks
 # (~1.50/1.30/1.70/1.50 ms). These are command pulses, not measured angles.
-"${set_cmd[@]}" -y 1 0x40 0x06 0x00
-"${set_cmd[@]}" -y 1 0x40 0x07 0x00
+"${set_cmd[@]}" -y 1 0x40 "$on_l" 0x00
+"${set_cmd[@]}" -y 1 0x40 "$on_h" 0x00
 
 set_ticks() {
   local ticks=$1
-  "${set_cmd[@]}" -y 1 0x40 0x08 "$((ticks & 0xFF))"
-  "${set_cmd[@]}" -y 1 0x40 0x09 "$((ticks >> 8))"
+  "${set_cmd[@]}" -y 1 0x40 "$off_l" "$((ticks & 0xFF))"
+  "${set_cmd[@]}" -y 1 0x40 "$off_h" "$((ticks >> 8))"
 }
 
 case $1 in
@@ -58,7 +68,7 @@ case $1 in
   ticks=(297 317 307)
   ;;
 --sweep-wide)
-  ticks=(287 328 307)
+  ticks=(307 287 328 307)
   ;;
 --sweep-visible)
   ticks=(307 266 348 307)
@@ -73,4 +83,4 @@ for tick in "${ticks[@]}"; do
   sleep 0.4
 done
 off
-echo 'CH0 bench pulse finished; output is OFF.'
+echo "CH${channel} bench pulse finished; output is OFF."
