@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1040" role="img" aria-labelledby="title desc">
+  <title id="title">B 배치 서보 네 개와 PCA9685 한 개 연결도</title>
+  <desc id="desc">카메라 공통 팬틸트 두 축, 카메라의 움직이는 판에 붙인 레이저 독립 팬틸트 두 축을 PCA9685의 0번부터 3번 채널에 각각 연결하는 개념도.</desc>
+  <defs>
+    <style>
+      text{font-family:'Apple SD Gothic Neo','Noto Sans CJK KR','Malgun Gothic',sans-serif;fill:#10233f}
+      .title{font-size:45px;font-weight:800;fill:#fff}
+      .sub{font-size:23px;font-weight:700;fill:#b8d8ff}
+      .panelTitle{font-size:30px;font-weight:800;fill:#fff}
+      .label{font-size:26px;font-weight:700}
+      .small{font-size:20px;font-weight:600}
+      .tiny{font-size:17px;font-weight:600}
+      .white{fill:#fff}
+      .muted{fill:#43546a}
+      .channel{font-size:24px;font-weight:800;fill:#fff}
+      .step{font-size:23px;font-weight:700}
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2170bd"/></marker>
+  </defs>
+  <rect width="1600" height="1040" fill="#f3f7fc"/>
+  <rect x="18" y="18" width="1564" height="108" rx="25" fill="#082856"/>
+  <text x="800" y="73" text-anchor="middle" class="title">서보 타워 2개 · PWM 보드 1개</text>
+  <text x="800" y="108" text-anchor="middle" class="sub">B 배치: 카메라 공통 2축 + 카메라 판 위 레이저 독립 2축</text>
+
+  <!-- Supply: the power relationship is text-only, to avoid misleading wire directions. -->
+  <rect x="18" y="146" width="405" height="675" rx="20" fill="#fff" stroke="#b9cce2" stroke-width="3"/>
+  <path d="M18 166 Q18 146 38 146 H403 Q423 146 423 166 V215 H18 Z" fill="#0c3972"/>
+  <text x="220" y="190" text-anchor="middle" class="panelTitle">① 서보 전원</text>
+  <rect x="53" y="245" width="335" height="180" rx="22" fill="#172232"/>
+  <circle cx="105" cy="309" r="25" fill="#3c4755" stroke="#8292a4" stroke-width="5"/>
+  <circle cx="105" cy="309" r="9" fill="#0d1420"/>
+  <rect x="188" y="281" width="150" height="60" rx="12" fill="#eac632"/>
+  <text x="263" y="318" text-anchor="middle" class="label">5 V 설정</text>
+  <text x="220" y="392" text-anchor="middle" class="small white">보유 검은 전원 모듈</text>
+  <rect x="53" y="450" width="335" height="55" rx="12" fill="#fff3d8" stroke="#e8ba47" stroke-width="2"/>
+  <text x="220" y="486" text-anchor="middle" class="small">9 V 어댑터 → 모듈 입력</text>
+  <rect x="53" y="528" width="335" height="55" rx="12" fill="#ffe9e9" stroke="#eaa6a6" stroke-width="2"/>
+  <text x="220" y="565" text-anchor="middle" class="small">확인한 5 V + → V+</text>
+  <rect x="53" y="596" width="335" height="55" rx="12" fill="#e9f0f9" stroke="#9cb6d9" stroke-width="2"/>
+  <text x="220" y="633" text-anchor="middle" class="small">확인한 5 V − → GND</text>
+  <rect x="53" y="682" width="335" height="109" rx="14" fill="#fff9e9" stroke="#e5c762" stroke-width="2"/>
+  <text x="220" y="720" text-anchor="middle" class="small">9 V를 PCA9685의 V+에</text>
+  <text x="220" y="754" text-anchor="middle" class="small">직접 연결하지 않음</text>
+
+  <!-- Single controller with one channel per servo. -->
+  <rect x="442" y="146" width="577" height="675" rx="20" fill="#fff" stroke="#b9cce2" stroke-width="3"/>
+  <path d="M442 166 Q442 146 462 146 H999 Q1019 146 1019 166 V215 H442 Z" fill="#0c3972"/>
+  <text x="730" y="190" text-anchor="middle" class="panelTitle">② PCA9685 한 개</text>
+  <rect x="478" y="248" width="503" height="143" rx="18" fill="#1264ae" stroke="#064981" stroke-width="4"/>
+  <circle cx="518" cy="284" r="13" fill="#e6f0fa"/>
+  <circle cx="941" cy="284" r="13" fill="#e6f0fa"/>
+  <text x="730" y="295" text-anchor="middle" class="label white">16채널 PWM 보드</text>
+  <rect x="675" y="321" width="112" height="40" rx="5" fill="#50b746" stroke="#ddf4d8" stroke-width="3"/>
+  <text x="731" y="349" text-anchor="middle" class="tiny white">V+  GND</text>
+  <text x="730" y="424" text-anchor="middle" class="small muted">서보마다 3핀 플러그 1개 · 채널마다 PWM 독립</text>
+  <g>
+    <rect x="483" y="453" width="493" height="69" rx="12" fill="#f1f6fd" stroke="#8fb8e5" stroke-width="2"/>
+    <rect x="483" y="453" width="103" height="69" rx="12" fill="#1769b7"/>
+    <text x="535" y="497" text-anchor="middle" class="channel">CH0</text>
+    <text x="614" y="497" class="label">카메라 좌우 PAN</text>
+    <rect x="483" y="532" width="493" height="69" rx="12" fill="#f1f6fd" stroke="#8fb8e5" stroke-width="2"/>
+    <rect x="483" y="532" width="103" height="69" rx="12" fill="#1769b7"/>
+    <text x="535" y="576" text-anchor="middle" class="channel">CH1</text>
+    <text x="614" y="576" class="label">카메라 상하 TILT</text>
+    <rect x="483" y="611" width="493" height="69" rx="12" fill="#f1f6fd" stroke="#8fb8e5" stroke-width="2"/>
+    <rect x="483" y="611" width="103" height="69" rx="12" fill="#1769b7"/>
+    <text x="535" y="655" text-anchor="middle" class="channel">CH2</text>
+    <text x="614" y="655" class="label">레이저 좌우 PAN</text>
+    <rect x="483" y="690" width="493" height="69" rx="12" fill="#f1f6fd" stroke="#8fb8e5" stroke-width="2"/>
+    <rect x="483" y="690" width="103" height="69" rx="12" fill="#1769b7"/>
+    <text x="535" y="734" text-anchor="middle" class="channel">CH3</text>
+    <text x="614" y="734" class="label">레이저 상하 TILT</text>
+  </g>
+  <text x="730" y="791" text-anchor="middle" class="small">레이저 모듈 전원은 서보 채널과 별도</text>
+
+  <!-- Nested layout: small optical tower fixed to the moving plate of the common tower. -->
+  <rect x="1038" y="146" width="544" height="675" rx="20" fill="#fff" stroke="#b9cce2" stroke-width="3"/>
+  <path d="M1038 166 Q1038 146 1058 146 H1562 Q1582 146 1582 166 V215 H1038 Z" fill="#0c3972"/>
+  <text x="1310" y="190" text-anchor="middle" class="panelTitle">③ B 배치 조립 모습</text>
+  <rect x="1087" y="705" width="445" height="49" rx="8" fill="#b9854f" stroke="#7e5630" stroke-width="3"/>
+  <text x="1310" y="737" text-anchor="middle" class="small white">목재 고정 베이스</text>
+  <rect x="1150" y="630" width="320" height="69" rx="12" fill="#284562" stroke="#11283e" stroke-width="4"/>
+  <text x="1310" y="674" text-anchor="middle" class="small white">공통 좌우 MG90S · CH0</text>
+  <rect x="1172" y="568" width="276" height="57" rx="9" fill="#415b73"/>
+  <rect x="1185" y="499" width="248" height="67" rx="12" fill="#284562" stroke="#11283e" stroke-width="4"/>
+  <text x="1309" y="543" text-anchor="middle" class="small white">공통 상하 MG90S · CH1</text>
+  <rect x="1108" y="470" width="407" height="24" rx="5" fill="#a0b1c4" stroke="#54677b" stroke-width="3"/>
+  <text x="1311" y="462" text-anchor="middle" class="small">카메라와 레이저 타워가 함께 움직이는 판</text>
+  <rect x="1120" y="344" width="116" height="116" rx="12" fill="#177340" stroke="#06552d" stroke-width="4"/>
+  <circle cx="1178" cy="401" r="38" fill="#122b3f" stroke="#b9cddd" stroke-width="5"/>
+  <circle cx="1178" cy="401" r="14" fill="#1d6093"/>
+  <text x="1178" y="325" text-anchor="middle" class="small">카메라</text>
+  <rect x="1298" y="416" width="178" height="42" rx="8" fill="#75899d" stroke="#43566c" stroke-width="3"/>
+  <rect x="1312" y="374" width="150" height="39" rx="8" fill="#246394"/>
+  <text x="1387" y="401" text-anchor="middle" class="tiny white">CH2 · 좌우 서보</text>
+  <rect x="1329" y="321" width="116" height="48" rx="8" fill="#246394"/>
+  <text x="1387" y="351" text-anchor="middle" class="tiny white">CH3 · 상하 서보</text>
+  <rect x="1342" y="276" width="89" height="40" rx="8" fill="#3e4d5f"/>
+  <circle cx="1432" cy="296" r="9" fill="#e94646"/>
+  <text x="1388" y="263" text-anchor="middle" class="small">레이저 모듈</text>
+  <path d="M1260 428 L1290 428" stroke="#2170bd" stroke-width="5" marker-end="url(#arrow)"/>
+  <text x="1310" y="790" text-anchor="middle" class="small muted">작은 타워의 바닥을 공통 움직이는 판에 고정</text>
+
+  <!-- Separate CSI and I2C paths. -->
+  <rect x="18" y="840" width="1564" height="175" rx="18" fill="#e2eefb" stroke="#9abfe8" stroke-width="3"/>
+  <text x="60" y="886" class="step">① Pi 3 → PCA9685: 3.3 V→VCC · SDA→SDA · SCL→SCL · GND→GND</text>
+  <text x="60" y="930" class="step">② 카메라 리본 → Pi의 CSI 포트   ③ 네 서보 → CH0~CH3 각 3핀(신호/V+/GND)</text>
+  <text x="60" y="982" class="small muted">개념도: 보드의 실제 인쇄와 전원 정격을 확인한 뒤 배선. 5 V 전원 모듈의 4축 동시 구동 능력은 아직 미검증.</text>
+</svg>
