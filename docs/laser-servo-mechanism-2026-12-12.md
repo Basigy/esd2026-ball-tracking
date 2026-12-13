@@ -57,6 +57,14 @@
 
 이 모듈의 3핀은 **레이저 모듈의 핀**이며 PCA9685의 서보용 `CH2`·`CH3` 플러그와 다름. `S` 표기 하나만 사진에서 보이므로 나머지 핀을 추측해 전원을 연결하지 않음. 레이저 자체의 전원·제어 방식은 기판 뒷면 표기나 제품 정보로 확인한 뒤 별도로 정함. [이번 조립 그림 작업 기록](prompts/2026-12-13-laser-pcb-mount.md).
 
+### KY-008 형태 모듈의 전기 연결 — 실물 표기 확인 전 가안
+
+학생의 `IMG_2688.HEIC`는 KY-008 계열의 검은 PCB·황동 원통·3핀과 닮았고, 사진에서 3핀 한쪽의 `S` 글자가 보임. 같은 계열이라도 제조사 설명이 다르므로 **정확한 모델과 반대쪽 `−` 표기는 아직 확인되지 않았음**. [KY-008 핀 기능과 점등 회로 예](https://www.eletrodex.org/eletrodex/Loja_Tray/codigos/RoteiroKY008.pdf)에서는 `S`가 3~5 V 전원/신호, 반대쪽 `−`가 GND, 가운데 핀이 미사용임. [다른 실물 변종 관찰](https://forum.arduino.cc/t/does-anyone-know-how-to-wire-up-the-ky-008-laser-transmitter-module/304640)은 기판 표시와 저항이 다를 수 있음을 보여 줌.
+
+[점등 시험 배선도](assets/ky008-style-laser-test-wiring.svg)는 **`S`와 `−` 표기를 둘 다 실물에서 확인한 경우에만** 적용함. 전원을 모두 뺀 상태에서 검은 전원 모듈의 확인된 5 V `+` 레일을 모듈 `S`에, 같은 전원 모듈의 GND 레일을 모듈 `−`에 각각 암 커넥터 점퍼선으로 연결하고 가운데 핀은 비움. 이 연결에서는 전원이 켜져 있는 동안 빛이 계속 나므로 무광 차광판을 향하는 고정 시험에만 사용함. 9 V 어댑터 또는 PCA9685 녹색 서보 전원 단자를 레이저 핀에 직접 연결하지 않음.
+
+`S`가 광원 전류를 직접 공급하는 KY-008 변종이라면 Pi GPIO에 바로 연결하면 안 됨. Raspberry Pi 공식 문서는 Pi 3 계열 GPIO 한 핀의 안전 전류 한도를 16 mA로 제시하고, KY-008 사례에서는 약 30 mA가 관찰됨. **자동 ON/OFF**는 검증된 별도 스위칭 소자나 드라이버를 5 V 전원 경로에 둔 뒤 Pi의 3.3 V GPIO로 제어하는 단계로 분리함. 보유 스위칭 소자의 모델·배선이 확인되기 전에는 GPIO나 PCA9685의 서보 PWM 핀에 레이저 모듈을 꽂지 않음. [Pi 공식 GPIO 전류 한도](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio-and-the-40-pin-header) · [KY-008 변종 사례](https://forum.arduino.cc/t/does-anyone-know-how-to-wire-up-the-ky-008-laser-transmitter-module/304640)
+
 ## 다른 제작 사례에서 가져올 점
 
 - [Cornell ECE 프로젝트](https://projects-raspberry.com/autonomous-object-tracking-turret/)는 Pi 카메라와 레이저를 **같은 2축 팬틸트**에 실음. 이는 A의 조립 단순화 참고 사례이며, 우리 B2의 독립 포인팅을 검증한 사례는 아님.
