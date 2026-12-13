@@ -2,8 +2,8 @@
 # One-channel bench diagnostic only. Run beside an unloaded, unobstructed tower.
 set -euo pipefail
 
-if [[ ${1:-} != --run ]]; then
-  echo 'Usage: bash tools/first_servo_center.sh --run' >&2
+if [[ ${1:-} != --run && ${1:-} != --sweep ]]; then
+  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep' >&2
   exit 2
 fi
 
@@ -23,7 +23,8 @@ fi
 off() {
   "${set_cmd[@]}" -y 1 0x40 0x09 0x10 >/dev/null 2>&1 || true
 }
-trap off EXIT INT TERM
+trap off EXIT
+trap 'exit 130' INT TERM
 
 # Address 0x40 and the logic interface must respond before servo output.
 old_mode_hex=$("${get_cmd[@]}" -y 1 0x40 0x00)
@@ -39,11 +40,27 @@ sleep_mode=$((awake_mode | 0x10))
 sleep 0.01
 "${set_cmd[@]}" -y 1 0x40 0x00 "$((awake_mode | 0xA0))"
 
-# CH0: 307 / 4096 * 19.99 ms = about 1.50 ms (nominal center).
+# CH0: first test is 307 ticks (~1.50 ms); sweep is 297/317/307
+# ticks (~1.45/1.55/1.50 ms). These are command pulses, not measured angles.
 "${set_cmd[@]}" -y 1 0x40 0x06 0x00
 "${set_cmd[@]}" -y 1 0x40 0x07 0x00
-"${set_cmd[@]}" -y 1 0x40 0x08 0x33
-"${set_cmd[@]}" -y 1 0x40 0x09 0x01
-sleep 0.4
+
+set_ticks() {
+  local ticks=$1
+  "${set_cmd[@]}" -y 1 0x40 0x08 "$((ticks & 0xFF))"
+  "${set_cmd[@]}" -y 1 0x40 0x09 "$((ticks >> 8))"
+}
+
+if [[ $1 == --sweep ]]; then
+  set_ticks 297
+  sleep 0.4
+  set_ticks 317
+  sleep 0.4
+  set_ticks 307
+  sleep 0.4
+else
+  set_ticks 307
+  sleep 0.4
+fi
 off
-echo 'CH0 center pulse finished; output is OFF.'
+echo 'CH0 bench pulse finished; output is OFF.'
