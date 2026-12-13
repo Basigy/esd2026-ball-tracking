@@ -2,8 +2,8 @@
 # One-channel bench diagnostic only. Run beside an unloaded, unobstructed tower.
 set -euo pipefail
 
-if [[ ${1:-} != --run && ${1:-} != --sweep && ${1:-} != --sweep-wide ]]; then
-  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep|--sweep-wide' >&2
+if [[ ${1:-} != --run && ${1:-} != --sweep && ${1:-} != --sweep-wide && ${1:-} != --sweep-visible ]]; then
+  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep|--sweep-wide|--sweep-visible' >&2
   exit 2
 fi
 
@@ -42,7 +42,8 @@ sleep 0.01
 
 # CH0: center 307 ticks (~1.50 ms); small sweep 297/317/307 ticks
 # (~1.45/1.55/1.50 ms); wider sweep 287/328/307 ticks
-# (~1.40/1.60/1.50 ms). These are command pulses, not measured angles.
+# (~1.40/1.60/1.50 ms). Visible sweep uses 307/266/348/307 ticks
+# (~1.50/1.30/1.70/1.50 ms). These are command pulses, not measured angles.
 "${set_cmd[@]}" -y 1 0x40 0x06 0x00
 "${set_cmd[@]}" -y 1 0x40 0x07 0x00
 
@@ -58,6 +59,9 @@ case $1 in
   ;;
 --sweep-wide)
   ticks=(287 328 307)
+  ;;
+--sweep-visible)
+  ticks=(307 266 348 307)
   ;;
 --run)
   ticks=(307)
