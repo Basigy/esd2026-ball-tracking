@@ -2,8 +2,8 @@
 # One-channel bench diagnostic only. Run beside an unloaded, unobstructed tower.
 set -euo pipefail
 
-if [[ ${1:-} != --run && ${1:-} != --sweep ]]; then
-  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep' >&2
+if [[ ${1:-} != --run && ${1:-} != --sweep && ${1:-} != --sweep-wide ]]; then
+  echo 'Usage: bash tools/first_servo_center.sh --run|--sweep|--sweep-wide' >&2
   exit 2
 fi
 
@@ -40,8 +40,9 @@ sleep_mode=$((awake_mode | 0x10))
 sleep 0.01
 "${set_cmd[@]}" -y 1 0x40 0x00 "$((awake_mode | 0xA0))"
 
-# CH0: first test is 307 ticks (~1.50 ms); sweep is 297/317/307
-# ticks (~1.45/1.55/1.50 ms). These are command pulses, not measured angles.
+# CH0: center 307 ticks (~1.50 ms); small sweep 297/317/307 ticks
+# (~1.45/1.55/1.50 ms); wider sweep 287/328/307 ticks
+# (~1.40/1.60/1.50 ms). These are command pulses, not measured angles.
 "${set_cmd[@]}" -y 1 0x40 0x06 0x00
 "${set_cmd[@]}" -y 1 0x40 0x07 0x00
 
@@ -51,16 +52,21 @@ set_ticks() {
   "${set_cmd[@]}" -y 1 0x40 0x09 "$((ticks >> 8))"
 }
 
-if [[ $1 == --sweep ]]; then
-  set_ticks 297
+case $1 in
+--sweep)
+  ticks=(297 317 307)
+  ;;
+--sweep-wide)
+  ticks=(287 328 307)
+  ;;
+--run)
+  ticks=(307)
+  ;;
+esac
+
+for tick in "${ticks[@]}"; do
+  set_ticks "$tick"
   sleep 0.4
-  set_ticks 317
-  sleep 0.4
-  set_ticks 307
-  sleep 0.4
-else
-  set_ticks 307
-  sleep 0.4
-fi
+done
 off
 echo 'CH0 bench pulse finished; output is OFF.'
