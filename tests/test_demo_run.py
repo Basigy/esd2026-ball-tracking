@@ -118,6 +118,7 @@ class DemoRunTest(unittest.TestCase):
         self.assertTrue(moves)
         events = [e for _, e in machine.events]
         self.assertIn("refine1", events)
+        self.assertEqual(check(path)[0], [])  # the refine row must not look like "ON in settle"
 
     def test_refine_never_moves_with_the_laser_on(self):
         import hw.pca9685 as pmod

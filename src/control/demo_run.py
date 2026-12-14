@@ -169,6 +169,7 @@ class Runner:
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
         current = dict(self.rig.current)
+        phase = self.machine.phase  # phase when this frame was taken (before a refine move)
         refined = self.machine.refine(self.clock(), spot, ball) if spot else None
         if refined is not None:
             self.interlock.update(False, False, False)  # OFF before any motion
@@ -180,7 +181,7 @@ class Runner:
             "t": f"{t0 - self.start:.4f}", "tick": self.tick, "frame_ts": f"{frame_ts - self.start:.4f}",
             "u_px": f"{ball.u:.1f}" if ball else "", "v_px": f"{ball.v:.1f}" if ball else "",
             "r_px": f"{ball.r:.1f}" if ball else "", "detected": int(ball is not None), "n_balls": len(balls),
-            "role": cmd.role or "", "phase": self.machine.phase, "event": cmd.event,
+            "role": cmd.role or "", "phase": phase, "event": cmd.event,
             "aim_pan_tick": f"{cmd.aim[0]:.1f}" if cmd.aim else "", "aim_tilt_tick": f"{cmd.aim[1]:.1f}" if cmd.aim else "",
             "pan_tick": current.get("laser_pan", ""), "tilt_tick": current.get("laser_tilt", ""),
             "head_pan_tick": current.get("head_pan", ""), "head_tilt_tick": current.get("head_tilt", ""),
