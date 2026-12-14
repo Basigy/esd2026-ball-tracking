@@ -55,8 +55,9 @@ class StickyRig(ServoRig):
 
 
 class World:
-    def __init__(self, ball=(150, 100), bias=(0.0, 0.0), r=12):
+    def __init__(self, ball=(150, 100), bias=(0.0, 0.0), r=12, hidden=None):
         self.ball, self.bias, self.r = ball, bias, r
+        self.hidden = hidden  # callable(u, v) -> True where the spot is occluded
 
     to_pixel = staticmethod(TO_PIXEL)
 
@@ -68,6 +69,8 @@ class World:
             pan, tilt = rig.actual["laser_pan"], rig.actual["laser_tilt"]
             u, v = self.to_pixel(pan, tilt)
             u, v = int(round(u + self.bias[0])), int(round(v + self.bias[1]))
+            if self.hidden is not None and self.hidden(u, v):
+                return img
             if 1 <= u < 319 and 1 <= v < 179:
                 img[v - 1:v + 2, u - 1:u + 2] = (40, 40, 255)
         return img
@@ -120,6 +123,24 @@ class AutoAimTest(unittest.TestCase):
         with self.assertRaises(AimError):
             median_ball(lambda f: [], lambda: "frame", save=saved.append)
         self.assertEqual(saved, ["frame"])
+
+    def test_hidden_spot_backs_off_halfway_toward_the_last_visible_aim(self):
+        # Rig 2026-12-15 02:13: after a big step the spot vanished near the ball (parallax).
+        from src.sensing.calib import Jacobian, Point
+
+        aimer, ball, _ = setup(World(), sticky=False)
+        start = aimer.pos
+        script = iter([None, None, Point(ball.u, ball.v)])  # converge miss, retry miss, back-off hit
+        aimer.pulse = lambda phase: next(script)
+        moves = []
+        original = aimer.go
+        aimer.go = lambda pan, tilt, approach=None: (moves.append((pan, tilt)), original(pan, tilt))[1]
+        jac = Jacobian(-5.0, 0.0, 0.0, 6.7)
+        spot, err = aimer.converge(ball, jac, Point(ball.u + 60, ball.v))
+        self.assertEqual(err, 0)
+        corrected = moves[0]
+        self.assertEqual(moves[1], corrected)  # first miss: same aim from farther away
+        self.assertEqual(moves[2], (round((corrected[0] + start[0]) / 2), round((corrected[1] + start[1]) / 2)))
 
     def test_converges_without_binding(self):
         aimer, ball, _ = setup(World(), sticky=False)

@@ -157,9 +157,11 @@ class Aimer:
         target = Point(ball.u, ball.v)
         approach = APPROACH
         misses = at_limit = 0
-        for _ in range(max_iter):
+        last_seen = self.pos
+        for _ in range(max_iter + 3):
             if spot is not None:
                 misses = 0  # count consecutive misses only
+                last_seen = self.pos
                 err = hypot(spot.u - ball.u, spot.v - ball.v)
                 self.log(f"aim pan={self.pos[0]} tilt={self.pos[1]} err={err:.1f}px ({err / ball.r:.2f} r)")
                 if err <= goal_ratio * ball.r:
@@ -187,10 +189,19 @@ class Aimer:
                     approach = APPROACH
             else:
                 misses += 1
-                if misses > 2:
+                if misses > 3:
                     break
-                self.go(*self.pos, FAR_APPROACH)  # retry the same aim from farther away
-                spot = self.pulse("retry")
+                if misses == 1:
+                    self.go(*self.pos, FAR_APPROACH)  # binding joint? retry the same aim from farther away
+                    spot = self.pulse("retry")
+                else:
+                    # Hidden (e.g. behind the ball, seen from the other tower): back off halfway
+                    # toward the last aim where the spot was visible (2026-12-15 02:13).
+                    pan = round((self.pos[0] + last_seen[0]) / 2)
+                    tilt = round((self.pos[1] + last_seen[1]) / 2)
+                    self.log(f"spot hidden: backing off halfway to {pan, tilt}")
+                    self.go(pan, tilt, FAR_APPROACH)
+                    spot = self.pulse("backoff")
         if spot is None:
             raise AimError("spot lost near the ball (possibly on the ball surface); not counted as a hit")
         return spot, hypot(spot.u - ball.u, spot.v - ball.v)
