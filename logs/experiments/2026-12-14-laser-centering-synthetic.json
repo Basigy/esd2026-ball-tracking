@@ -1,0 +1,100 @@
+{
+  "status": "synthetic_only",
+  "physical_hardware_measured": false,
+  "labels": "logs/experiments/tennis-demo-review-labels.csv",
+  "label_frame_size_px": [
+    320,
+    180
+  ],
+  "frozen_student_annotated_positions": 35,
+  "synthetic_depth_scales": [
+    0.8,
+    1.2
+  ],
+  "seeds": [
+    11,
+    23,
+    37
+  ],
+  "synthetic_assumptions": {
+    "geometry": "camera/laser offset and coupled pan/tilt in synthetic_spot()",
+    "spot_observable_at_target_depth": true,
+    "spot_noise_sd_px": 0.35,
+    "max_corrections": 16,
+    "consecutive_center_observations": 2,
+    "central_threshold": "0.25 \u00d7 annotated apparent ball radius",
+    "pulse_bounds": [
+      220,
+      395
+    ]
+  },
+  "runs": [
+    {
+      "seed": 11,
+      "targets": 70,
+      "baseline_central_fraction": 0.0,
+      "feedback_central_fraction": 1.0,
+      "baseline_mean_error_px": 73.40809363661002,
+      "feedback_mean_error_px": 2.6168321069917204,
+      "observed_convergence_fraction": 1.0,
+      "estimated_jacobian_px_per_tick": {
+        "du_dpan": 2.4485422066365423,
+        "du_dtilt": 0.25952793475171276,
+        "dv_dpan": -0.1894862094632419,
+        "dv_dtilt": 2.125456247500634
+      }
+    },
+    {
+      "seed": 23,
+      "targets": 70,
+      "baseline_central_fraction": 0.0,
+      "feedback_central_fraction": 0.9857142857142858,
+      "baseline_mean_error_px": 73.40809363661002,
+      "feedback_mean_error_px": 2.9336099500287665,
+      "observed_convergence_fraction": 1.0,
+      "estimated_jacobian_px_per_tick": {
+        "du_dpan": 2.359660570806371,
+        "du_dtilt": 0.22788101265057215,
+        "dv_dpan": -0.15147930110382646,
+        "dv_dtilt": 2.1103805942332965
+      }
+    },
+    {
+      "seed": 37,
+      "targets": 70,
+      "baseline_central_fraction": 0.0,
+      "feedback_central_fraction": 0.9857142857142858,
+      "baseline_mean_error_px": 73.40809363661002,
+      "feedback_mean_error_px": 2.8826203214776096,
+      "observed_convergence_fraction": 1.0,
+      "estimated_jacobian_px_per_tick": {
+        "du_dpan": 2.372952633581008,
+        "du_dtilt": 0.1923923994307657,
+        "dv_dpan": -0.18961243986071352,
+        "dv_dtilt": 2.1072873305090676
+      }
+    }
+  ],
+  "summary": {
+    "baseline_central_fraction": {
+      "mean": 0.0,
+      "sd": 0.0
+    },
+    "feedback_central_fraction": {
+      "mean": 0.9904761904761905,
+      "sd": 0.008247860988423197
+    },
+    "baseline_mean_error_px": {
+      "mean": 73.40809363661002,
+      "sd": 0.0
+    },
+    "feedback_mean_error_px": {
+      "mean": 2.8110207928326987,
+      "sd": 0.17009385596320314
+    },
+    "observed_convergence_fraction": {
+      "mean": 1.0,
+      "sd": 0.0
+    }
+  }
+}
