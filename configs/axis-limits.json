@@ -3,12 +3,12 @@
   "axes": {
     "laser_pan": {
       "channel": 0,
-      "min_tick": 297,
+      "min_tick": 287,
       "max_tick": 492,
       "home_tick": 384,
       "measured_at": "2026-12-14 23:05",
       "max_source": "envelope, no stall",
-      "min_source": "stall at 282"
+      "min_source": "stall at 282 (measured 2026-12-14 23:05); limit widened 297 -> 287 (5-tick margin) on student instruction 2026-12-15 02:55 to reach the right camera pose"
     },
     "laser_tilt": {
       "channel": 1,
