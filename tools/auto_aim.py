@@ -270,7 +270,7 @@ def main(argv=None):
     laser = open_laser(args.dry_run)
     interlock = LaserInterlock(laser, throttle_reader=(lambda: 0) if args.dry_run else read_throttled)
     stop, buffer = threading.Event(), LatestFrame()
-    start_capture(argparse.Namespace(csi=True, video=None, video_fps=0), buffer, stop)
+    capture = start_capture(argparse.Namespace(csi=True, video=None, video_fps=0), buffer, stop)
 
     def grab():
         asked = time.monotonic()
@@ -326,6 +326,7 @@ def main(argv=None):
     finally:
         interlock.close()
         stop.set()
+        capture.join(timeout=3.0)
         if aimer.last_frames is not None:
             import cv2
 

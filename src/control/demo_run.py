@@ -236,6 +236,8 @@ def parse_args(argv=None):
     p.add_argument("--duration-s", type=float, default=60.0)
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--dry-run", action="store_true", help="fake PCA9685 bus and fake laser")
+    p.add_argument("--refine-max", type=int, default=2,
+                   help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
     p.add_argument("--auto-arm", action="store_true", help="dry runs only: arm without a key press")
     p.add_argument("--hit-ratio", type=float, default=0.5,
                    help="ASSUMPTION pending student approval; logged in meta only, not used for control")
@@ -277,9 +279,9 @@ def main(argv=None):
         except Exception:
             throttle = lambda: 0  # noqa: E731 - no vcgencmd off the Pi
     interlock = LaserInterlock(laser_out, throttle_reader=throttle)
-    machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s),
+    machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s, refine_max=args.refine_max),
                           pointer, lambda aim: False)
-    meta = {"scenario": args.scenario, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
+    meta = {"scenario": args.scenario, "refine_max": args.refine_max, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
             "pointer": pointer.to_json(), "approach": pointer_json.get("approach"), "limits": {k: vars(v) for k, v in rig.limits.items()},
             "dwell_s": args.dwell_s, "hit_ratio_assumption": args.hit_ratio, "spot_delay_s": SPOT_DELAY_S,
             "machine": vars(machine.config), **detector_meta}
@@ -294,6 +296,7 @@ def main(argv=None):
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
                         approach=pointer_json.get("approach"))
         machine.in_workspace = runner.in_workspace
+        capture = None
         try:
             pca.start()
             rig.home()  # both towers; unknown start position jumps once to home
@@ -309,7 +312,7 @@ def main(argv=None):
                 interlock.arm()
                 threading.Thread(target=keyboard, args=(interlock, stop), daemon=True).start()
                 print("ARMED. x + Enter pauses (laser OFF), a + Enter resumes, q + Enter quits.", flush=True)
-            start_capture(args, buffer, stop)
+            capture = start_capture(args, buffer, stop)
             deadline = time.monotonic() + args.duration_s
             while not stop.is_set() and time.monotonic() < deadline and machine.phase != "done":
                 try:
@@ -325,6 +328,8 @@ def main(argv=None):
         finally:
             stop.set()
             interlock.close()
+            if capture is not None:
+                capture.join(timeout=3.0)  # let the camera close itself (no atexit 'Unable to stop preview')
             watchdog.stop()
             try:
                 rig.home()
