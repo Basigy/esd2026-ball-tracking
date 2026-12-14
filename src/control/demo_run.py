@@ -290,8 +290,14 @@ def main(argv=None):
             if args.auto_arm:
                 interlock.arm()
             else:
+                # Arm before the sequence starts: the 2026-12-15 01:17 run finished its whole
+                # sequence in 7 s while still disarmed because the key came too late.
+                answer = input("Beam path clear of people, you are beside the rig? Type ARM to start: ")
+                if answer.strip() != "ARM":
+                    raise KeyboardInterrupt
+                interlock.arm()
                 threading.Thread(target=keyboard, args=(interlock, stop), daemon=True).start()
-                print("Ready. Type a + Enter to ARM, x + Enter to DISARM, q + Enter to quit.", flush=True)
+                print("ARMED. x + Enter pauses (laser OFF), a + Enter resumes, q + Enter quits.", flush=True)
             start_capture(args, buffer, stop)
             deadline = time.monotonic() + args.duration_s
             while not stop.is_set() and time.monotonic() < deadline and machine.phase != "done":
@@ -299,8 +305,8 @@ def main(argv=None):
                     frame = buffer.get(timeout=0.3)
                 except EOFError:
                     break
-                if frame is None:
-                    interlock.update(False, False, False)  # no fresh frame -> OFF
+                if frame is None or not interlock.armed:
+                    interlock.update(False, False, False)  # no fresh frame or disarmed -> OFF, sequence paused
                     continue
                 runner.process(*frame)
         except KeyboardInterrupt:
