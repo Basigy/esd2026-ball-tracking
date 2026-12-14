@@ -197,7 +197,7 @@ class DepthPointer:
         return self.base.pose
 
     def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
-        pan, tilt = self.base.to_ticks(u, v)
+        pan, tilt = self.base.to_ticks(u, v, r)
         dr = 0.0 if r is None else r - self.r0
         du, dv = u - U_CENTER, v - V_CENTER
         return (pan + self.offset[0] + self.k[0] * dr + self.ku[0] * du + self.kv[0] * dv,
@@ -227,7 +227,7 @@ def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float =
     data = np.array(rows)
     if not np.isfinite(data).all():
         raise CalibrationError("Learned samples must be finite")
-    pred = np.array([base.to_ticks(u, v) for u, v in data[:, :2]])
+    pred = np.array([base.to_ticks(u, v, r) for u, v, r in data[:, :3]])
     residual = data[:, 3:5] - pred
     x = np.column_stack([np.ones(len(data)), (data[:, 2] - r0) / r_scale,
                          (data[:, 0] - U_CENTER) / px_scale, (data[:, 1] - V_CENTER) / px_scale])
@@ -251,3 +251,77 @@ def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float =
     ku = (float(coeffs[2, 0]) / px_scale, float(coeffs[2, 1]) / px_scale)
     kv = (float(coeffs[3, 0]) / px_scale, float(coeffs[3, 1]) / px_scale)
     return DepthPointer(base, float(r0), offset, k, tuple(tuple(r) for r in rows), ku, kv)
+
+
+def _quad_terms(u, v):
+    import numpy as np
+
+    x, y = (np.asarray(u, float) - U_CENTER) / 100.0, (np.asarray(v, float) - V_CENTER) / 100.0
+    return np.column_stack([np.ones_like(x), x, y, x * x, x * y, y * y])
+
+
+@dataclass
+class FloorPointer:
+    """Pixel -> laser ticks over the floor, fitted from a laser grid swept on the floor.
+
+    A ball rests on the floor, so the floor point under it is at the ball's own
+    depth: the map is queried at the ball's contact pixel (u, v + contact * r).
+    This carries the parallax for every floor distance, which a single-depth
+    affine pointer cannot (rig 2026-12-15: first shots missed whenever the ball
+    distance differed from the calibration). Quadratic in (u, v) per axis, as
+    laser markers fit a polynomial to a calibration grid.
+    """
+
+    pan: tuple
+    tilt: tuple
+    pose: str
+    pairs: int
+    rms_ticks: float
+    max_ticks: float
+    contact: float = 1.0
+
+    def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
+        Point(u, v)  # finite check
+        q = v + (self.contact * r if r is not None else 0.0)
+        terms = _quad_terms([u], [q])[0]
+        return float(terms @ self.pan), float(terms @ self.tilt)
+
+    def to_json(self) -> dict:
+        return {"kind": "floor", "pose": self.pose, "pan": list(self.pan), "tilt": list(self.tilt),
+                "pairs": self.pairs, "rms_ticks": self.rms_ticks, "max_ticks": self.max_ticks,
+                "contact": self.contact, "valid_for": "this camera pose, balls resting on the floor"}
+
+    @classmethod
+    def from_json(cls, data: dict) -> "FloorPointer":
+        return cls(tuple(data["pan"]), tuple(data["tilt"]), data["pose"], int(data["pairs"]),
+                   float(data["rms_ticks"]), float(data["max_ticks"]), float(data.get("contact", 1.0)))
+
+
+def fit_floor_pointer(pairs, pose: str, *, min_pairs: int = 12, ridge: float = 0.5,
+                      outlier_min_ticks: float = 6.0) -> FloorPointer:
+    """pairs: (spot_u, spot_v, pan, tilt) from the floor grid sweep. Robust ridge fit."""
+    import numpy as np
+
+    data = np.array([tuple(map(float, x)) for x in pairs])
+    if len(data) < min_pairs:
+        raise CalibrationError(f"Need at least {min_pairs} floor spots, got {len(data)}")
+    if not np.isfinite(data).all():
+        raise CalibrationError("Floor pairs must be finite")
+    x = _quad_terms(data[:, 0], data[:, 1])
+    y = data[:, 2:4]
+    penalty = ridge * np.diag([0, 0, 0, 1, 1, 1])  # bend only as far as the data asks
+    keep = np.ones(len(data), bool)
+    for _ in range(4):
+        coeffs = np.linalg.solve(x[keep].T @ x[keep] + penalty, x[keep].T @ y[keep])
+        err = np.hypot(*(x @ coeffs - y).T)
+        new_keep = err <= max(outlier_min_ticks, 3.0 * float(np.median(err[keep])))
+        if new_keep.sum() < min_pairs or (new_keep == keep).all():
+            break
+        keep = new_keep
+    err = np.hypot(*(x[keep] @ coeffs - y[keep]).T)
+    return FloorPointer(tuple(map(float, coeffs[:, 0])), tuple(map(float, coeffs[:, 1])), pose, int(keep.sum()),
+                        float(np.sqrt(np.mean(err ** 2))), float(err.max()))
+
+
+def load_pointer(data: dict):
+    return FloorPointer.from_json(data) if data.get("kind") == "floor" else AffinePointer.from_json(data)
