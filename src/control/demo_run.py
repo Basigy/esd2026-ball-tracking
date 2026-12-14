@@ -27,7 +27,7 @@ from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
 from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineConfig
 from src.control.targets import Ball, TargetTracker
-from src.sensing.calib import AffinePointer
+from src.sensing.calib import AffinePointer, fit_depth_pointer
 
 SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",)}
 LASER_AXES = ("laser_pan", "laser_tilt")
@@ -134,8 +134,34 @@ def measure_spot(off_ref, image, ball):
 class Pose:
     """A fixed camera pose with its own pixel->laser pointer (auto_aim --pose NAME --head-pan N)."""
 
-    def __init__(self, name, head, pointer, approach=None):
+    def __init__(self, name, head, pointer, approach=None, learner=None):
         self.name, self.head, self.pointer, self.approach = name, head, pointer, approach
+        self.learner = learner
+
+
+class Learner:
+    """Online learning of the depth-aware pointer for one camera pose.
+
+    Each confirmed hit adds (u, v, r, pan, tilt) where (pan, tilt) is the aim
+    corrected by the measured spot; the pointer is refitted right away and the
+    samples are saved so later runs start from what earlier runs learned.
+    """
+
+    def __init__(self, base, r0, path=None):
+        self.base, self.r0, self.path = base, r0, path
+        samples = []
+        if path is not None and Path(path).exists():
+            samples = json.loads(Path(path).read_text(encoding="utf-8")).get("samples", [])
+        self.pointer = fit_depth_pointer(base, r0, samples)
+        self.added = 0
+
+    def add(self, sample):
+        self.pointer = fit_depth_pointer(self.base, self.r0, list(self.pointer.samples) + [tuple(sample)])
+        self.added += 1
+        if self.path is not None:
+            Path(self.path).write_text(json.dumps({**self.pointer.to_json(), "samples": [list(x) for x in self.pointer.samples]},
+                                                  indent=1) + "\n", encoding="utf-8")
+        return self.pointer
 
 
 class Search:
@@ -154,10 +180,12 @@ class Search:
 
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
-                 spot=measure_spot, log=print, approach=None, search=None, snapshot=None):
+                 spot=measure_spot, log=print, approach=None, search=None, snapshot=None, learner=None):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
         self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
         self.search = search
+        self.learner = learner    # Learner for the fixed pose (search poses carry their own)
+        self._learned_aim = None
         self.snapshot = snapshot  # callable(name, off, on): saves frames of the first unobserved spot
         self._snapped = False
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
@@ -169,6 +197,25 @@ class Runner:
     def in_workspace(self, aim):
         return aim is not None and all(
             self.limits[axis].contains(value) for axis, value in zip(LASER_AXES, aim))
+
+    def _learn(self, cmd, spot):
+        """Add one sample per aim once the measured spot is within the refine tolerance."""
+        learner = self.search.pose.learner if self.search is not None else self.learner
+        ball, aim = cmd.ball, self.machine.aim
+        if learner is None or spot is None or ball is None or aim is None or cmd.phase != POINT:
+            return ""
+        if (cmd.role, aim) == self._learned_aim:
+            return ""
+        if ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5 > self.machine.config.refine_tol_ratio * ball.r:
+            return ""
+        pointer = self.machine.pointer
+        want, got = pointer.to_ticks(ball.u, ball.v, ball.r), pointer.to_ticks(spot[0], spot[1], ball.r)
+        hit = (aim[0] + want[0] - got[0], aim[1] + want[1] - got[1])
+        self.machine.pointer = learner.add((ball.u, ball.v, ball.r, *hit))
+        if self.search is not None:
+            self.search.pose.pointer = self.machine.pointer
+        self._learned_aim = (cmd.role, aim)
+        return f"learn{len(self.machine.pointer.samples)}"
 
     def _search_step(self, now, cmd):
         """Advance to the next camera pose when nothing usable was seen for look_s."""
@@ -225,6 +272,7 @@ class Runner:
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         if self.search is not None:
             self._search_step(t0, cmd)
+        learned = self._learn(cmd, spot)
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
         current = dict(self.rig.current)
@@ -236,6 +284,8 @@ class Runner:
             self.off_ref = None
             self.machine.arrived(self.clock())
             cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
+        if learned:
+            cmd.event = (cmd.event + " " if cmd.event else "") + learned
         self.writer.writerow({
             "t": f"{t0 - self.start:.4f}", "tick": self.tick, "frame_ts": f"{frame_ts - self.start:.4f}",
             "u_px": f"{ball.u:.1f}" if ball else "", "v_px": f"{ball.v:.1f}" if ball else "",
@@ -301,6 +351,8 @@ def parse_args(argv=None):
     p.add_argument("--dry-run", action="store_true", help="fake PCA9685 bus and fake laser")
     p.add_argument("--refine-max", type=int, default=2,
                    help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
+    p.add_argument("--no-learn", action="store_true",
+                   help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
     p.add_argument("--auto-arm", action="store_true", help="dry runs only: arm without a key press")
     p.add_argument("--hit-ratio", type=float, default=0.5,
                    help="ASSUMPTION pending student approval; logged in meta only, not used for control")
@@ -334,7 +386,12 @@ def main(argv=None):
             sys.exit(f"Refusing to start: {path} not found; run tools.auto_aim first")
         data = json.loads(path.read_text(encoding="utf-8"))
         held = data.get("head") or {axis: head[axis].home_tick for axis in head}
-        poses.append(Pose(name or "fixed", held, AffinePointer.from_json(data), data.get("approach")))
+        base = AffinePointer.from_json(data)
+        learner = None
+        if not args.no_learn:
+            # r0 = ball radius at calibration (auto_aim saves it); 20 px for older pointer files
+            learner = Learner(base, float(data.get("ball_r", 20.0)), Path("configs") / f"learned-{base.pose}.json")
+        poses.append(Pose(name or "fixed", held, learner.pointer if learner else base, data.get("approach"), learner))
     if args.search_poses:
         if set(head) != set(HEAD_AXES):
             sys.exit("Refusing to start: camera search needs measured head_pan/head_tilt limits")
@@ -357,7 +414,8 @@ def main(argv=None):
     interlock = LaserInterlock(laser_out, throttle_reader=throttle)
     machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s, refine_max=args.refine_max),
                           pointer, lambda aim: False)
-    meta = {"scenario": args.scenario, "refine_max": args.refine_max, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
+    meta = {"scenario": args.scenario, "refine_max": args.refine_max, "learn": not args.no_learn,
+            "learned_samples_at_start": [len(q.pointer.samples) if q.learner else 0 for q in poses], "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
             "pointer": pointer.to_json(), "approach": pointer_json.get("approach"),
             "search_poses": [{"name": q.name, "head": q.head, "pointer": q.pointer.to_json()} for q in poses] if search else None, "limits": {k: vars(v) for k, v in rig.limits.items()},
             "dwell_s": args.dwell_s, "hit_ratio_assumption": args.hit_ratio, "spot_delay_s": SPOT_DELAY_S,
@@ -377,7 +435,8 @@ def main(argv=None):
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
-                        approach=pointer_json.get("approach"), search=search, snapshot=save_pair)
+                        approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
+                        learner=poses[0].learner)
         machine.in_workspace = runner.in_workspace
         capture = None
         try:

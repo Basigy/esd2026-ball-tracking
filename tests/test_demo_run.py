@@ -284,3 +284,72 @@ class SearchTest(unittest.TestCase):
         path, _, _ = simulate_search(ball_pose="center")
         rows = read_rows(path)
         self.assertFalse(any("search:" in r["event"] for r in rows))
+
+
+class DepthWorld(World):
+    """Spot lands where the laser meets the ball's depth: parallax shift grows with radius."""
+
+    def __init__(self, ball, radius, k=(1.0, 0.8), r_cal=10):
+        super().__init__([ball], radius=radius)
+        self.shift = (k[0] * (radius - r_cal), k[1] * (radius - r_cal))
+
+    def frame(self, rig, laser_on, visible=True):
+        saved = dict(rig.current)
+        if laser_on:
+            rig.current["laser_pan"] = saved["laser_pan"] - self.shift[0]
+            rig.current["laser_tilt"] = saved["laser_tilt"] - self.shift[1]
+        try:
+            return super().frame(rig, laser_on, visible)
+        finally:
+            rig.current.update(saved)
+
+
+def first_shot_errors(learn, runs):
+    from src.control.demo_run import Learner
+
+    pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+    base = fit_affine_pointer(pairs, "sim")
+    learner = Learner(base, 10.0) if learn else None
+    errors = []
+    for ball, radius in runs:
+        clock = Clock()
+        world = DepthWorld(ball, radius)
+        laser = FakeLaser()
+        interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
+        interlock.arm()
+        rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
+        rig.home(LASER_AXES)
+        pointer = learner.pointer if learner else base
+        machine = DemoMachine(MachineConfig(sequence=("A",), dwell_s=3.0), pointer, lambda a: False)
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, FIELDS)
+        writer.writeheader()
+        runner = Runner(detect=lambda img: world.detect(True), rig=rig, interlock=interlock, machine=machine,
+                        limits=LIMITS, writer=writer, clock=clock, log=lambda m: None, learner=learner)
+        machine.in_workspace = runner.in_workspace
+        for _ in range(25):
+            clock.t += 1 / 3
+            runner.process(world.frame(rig, laser.is_on), clock.t)
+            interlock.watchdog()
+        path = Path(tempfile.mkdtemp()) / "demo.csv"
+        path.write_text(stream.getvalue(), encoding="utf-8")
+        errors.append(score(path, 0.5)["first_shot_err_ratio"])
+    return errors, learner
+
+
+class LearnTest(unittest.TestCase):
+    RUNS = [((150, 100), 16), ((110, 80), 13), ((190, 120), 16), ((130, 90), 13)]
+
+    def test_learning_from_hits_shrinks_the_first_shot_error_at_new_distances(self):
+        errors, learner = first_shot_errors(True, self.RUNS)
+        baseline, _ = first_shot_errors(False, self.RUNS)
+        self.assertGreater(errors[0], 1.0)       # premise: affine-only first shot misses at a new depth
+        for learned, plain in zip(errors[1:], baseline[1:]):
+            self.assertLess(learned, 0.7 * plain)  # every later first shot is clearly better
+        self.assertLess(errors[2], 0.5)          # same distance as run 1: first shot already hits
+        self.assertEqual(len(learner.pointer.samples), 4)
+        self.assertGreater(learner.pointer.k[0], 0.3)  # learned a positive parallax slope (true 1.0)
+
+    def test_positive_control_without_learning_keeps_missing(self):
+        errors, _ = first_shot_errors(False, self.RUNS)
+        self.assertGreater(min(errors), 0.8)

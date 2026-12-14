@@ -347,7 +347,11 @@ def main(argv=None):
         result.update(final_spot=[spot.u, spot.v], err_px=err, err_ratio=err / ball.r, aim_ticks=list(aimer.pos),
                       jacobian=vars(jac), pointer=pointer.to_json(), pairs=len(aimer.pairs), pulses=aimer.pulses)
         target = Path("configs") / f"pointer-{args.pose}.json"
-        target.write_text(json.dumps({**pointer.to_json(), "approach": APPROACH, "head": held, "source": str(out),
+        learned = Path("configs") / f"learned-{args.pose}.json"
+        if learned.exists():  # hits learned against the old calibration must not mix with the new one
+            learned.rename(learned.with_name(f"learned-{args.pose}-before-{stamp}.json"))
+            print(f"Archived {learned} (recalibrated)")
+        target.write_text(json.dumps({**pointer.to_json(), "approach": APPROACH, "head": held, "ball_r": ball.r, "source": str(out),
                                       "fitted_at": stamp}, indent=2) + "\n")
         print(f"AIMED: error {err:.1f}px = {err / ball.r:.2f} x radius at ticks {aimer.pos}; "
               f"pointer -> {target} (RMS {pointer.rms_ticks:.2f} ticks, {len(aimer.pairs)} pairs, {aimer.pulses} pulses)")
