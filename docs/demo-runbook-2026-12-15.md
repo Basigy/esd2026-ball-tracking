@@ -84,7 +84,7 @@ $PY -m src.control.demo_run --csi --scenario L3 --pointer configs/pointer-center
 $PY -m src.control.demo_run --csi --scenario L4 --pointer configs/pointer-center.json --duration-s 60
 ```
 
-- 시작 후 `Ready.`가 나오면 `a` + Enter로 arm함. 필요할 때 `x` + Enter = disarm (레이저 OFF), `q` + Enter = 종료.
+- 시작 전에 `Type ARM to start:` 에 `ARM` 을 입력해야 동작함 (2026-12-15 01:17 실행이 arm 전에 끝난 사고로 바꿈). 실행 중 `x` + Enter = 일시 정지 (레이저 OFF), `a` + Enter = 재개, `q` + Enter = 종료.
 - **정상**:
   - 시작 시 두 타워가 home으로 감.
   - 공이 보이면 2장 확인 뒤 레이저 타워가 **꺼진 채** 이동함. 약 0.3 s 뒤 켜져 공을 가리킴.
