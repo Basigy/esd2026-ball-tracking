@@ -159,6 +159,7 @@ class Aimer:
         misses = at_limit = 0
         for _ in range(max_iter):
             if spot is not None:
+                misses = 0  # count consecutive misses only
                 err = hypot(spot.u - ball.u, spot.v - ball.v)
                 self.log(f"aim pan={self.pos[0]} tilt={self.pos[1]} err={err:.1f}px ({err / ball.r:.2f} r)")
                 if err <= goal_ratio * ball.r:
