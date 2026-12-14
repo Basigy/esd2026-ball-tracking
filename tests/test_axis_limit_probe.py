@@ -7,7 +7,10 @@ import unittest
 from pathlib import Path
 
 from hw.limits import DEFAULT_LIMITS_PATH
+from hw.limits import TICK_ENVELOPE
 from hw.pca9685 import LED0, PCA9685, FakeBus
+
+HI = TICK_ENVELOPE[1]
 from tools.axis_limit_probe import probe
 
 
@@ -36,13 +39,13 @@ class ProbeTest(unittest.TestCase):
     def test_envelope_refused_and_quit_records_nothing(self):
         path, bus, pca = setup()
         messages = []
-        result = probe(pca, "laser_pan", 0, 405, ["+", "+", "q"], path, out=messages.append)
+        result = probe(pca, "laser_pan", 0, HI - 5, ["+", "+", "q"], path, out=messages.append)
         self.assertIsNone(result)
         self.assertTrue(any("REFUSED" in m for m in messages))
         self.assertIsNone(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"])
         lows = [v for (_, reg, v) in bus.writes if reg == LED0 + 2]
         highs = [v for (_, reg, v) in bus.writes if reg == LED0 + 3 and v != 0x10]
-        self.assertEqual(max(lo | (hi << 8) for lo, hi in zip(lows, highs)), 410)  # never beyond envelope
+        self.assertEqual(max(lo | (hi << 8) for lo, hi in zip(lows, highs)), HI)  # never beyond envelope
 
     def test_home_key_records_home(self):
         path, _, pca = setup()
@@ -77,8 +80,8 @@ class MultiStepAndMiddleTest(unittest.TestCase):
         self.assertEqual(result, ("max_tick", 312))  # stall 327, last ok 322, minus 10
 
     def test_multistep_stops_at_envelope(self):
-        _, messages, bus, _ = self.run_keys(["+4", "q"], start=400)
-        self.assertEqual(max(self.written(bus)), 410)
+        _, messages, bus, _ = self.run_keys(["+4", "q"], start=HI - 10)
+        self.assertEqual(max(self.written(bus)), HI)
         self.assertTrue(any("REFUSED" in m for m in messages))
 
     def test_repeat_count_is_bounded(self):
@@ -104,10 +107,10 @@ class MultiStepAndMiddleTest(unittest.TestCase):
 class EnvelopeEdgeTest(unittest.TestCase):
     def test_e_records_current_at_envelope_without_backoff(self):
         path, _, pca = setup()
-        result = probe(pca, "laser_pan", 0, 307, ["+10", "+10", "e"], path, out=lambda m: None, sleep=lambda s: None)
-        self.assertEqual(result, ("max_tick", 407))
+        result = probe(pca, "laser_pan", 0, HI - 20, ["+4", "e"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(result, ("max_tick", HI))
         entry = json.loads(path.read_text())["axes"]["laser_pan"]
-        self.assertEqual(entry["max_tick"], 407)
+        self.assertEqual(entry["max_tick"], HI)
         self.assertIn("envelope", entry["max_source"])
 
     def test_e_refused_away_from_envelope(self):
@@ -121,8 +124,8 @@ class EnvelopeEdgeTest(unittest.TestCase):
     def test_e_overwrites_an_earlier_wrong_stall_record(self):
         path, _, pca = setup()
         probe(pca, "laser_pan", 0, 307, ["+4", "+4", "s"], path, out=lambda m: None, sleep=lambda s: None)
-        probe(pca, "laser_pan", 0, 307, ["+10", "+10", "e"], path, out=lambda m: None, sleep=lambda s: None)
-        self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"], 407)
+        probe(pca, "laser_pan", 0, HI - 20, ["+4", "e"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"], HI)
 
 
 if __name__ == "__main__":
