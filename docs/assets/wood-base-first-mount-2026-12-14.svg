@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" role="img" aria-label="B 배치 목재 베이스 첫 고정 위치. 공을 향하는 앞쪽에 공통 카메라 타워, 뒤쪽에 Pi와 PCA9685, 타워 아래에 가로 발. 레이저 타워는 메인 목재가 아닌 카메라의 움직이는 상판에 장착한다.">
+  <rect width="1100" height="720" fill="#f8fafc"/>
+  <text x="55" y="58" font-size="31" font-weight="700" fill="#12233f">목재 베이스: 지금 고정할 곳</text>
+  <text x="55" y="89" font-size="17" fill="#536581">구멍 간격은 반드시 실제 하판을 대고 표시 · 숫자는 위치 관계 설명</text>
+  <text x="55" y="153" font-size="23" font-weight="700" fill="#c76b16">공과 시연 공간 ← 앞</text>
+  <rect x="130" y="250" width="835" height="255" rx="16" fill="#d6ac78" stroke="#805631" stroke-width="4"/>
+  <text x="770" y="281" font-size="22" font-weight="700" fill="#503b29">긴 목재</text>
+  <rect x="323" y="172" width="142" height="410" rx="10" fill="#b9d4e6" opacity="0.8" stroke="#416b82" stroke-width="4"/>
+  <text x="342" y="220" font-size="21" font-weight="700" fill="#264e65">가로 발</text>
+  <rect x="330" y="315" width="130" height="120" rx="8" fill="#26384e" stroke="#111c2e" stroke-width="4"/>
+  <circle cx="345" cy="330" r="7" fill="#f59331"/><circle cx="445" cy="330" r="7" fill="#f59331"/>
+  <circle cx="345" cy="420" r="7" fill="#f59331"/><circle cx="445" cy="420" r="7" fill="#f59331"/>
+  <text x="361" y="365" font-size="18" font-weight="700" fill="white">공통 타워</text>
+  <text x="369" y="390" font-size="17" fill="white">CH0 · CH1</text>
+  <text x="525" y="347" font-size="17" fill="#26384e">● C1~C4: 검은 하판의 기존 4개 홀을 옮김</text>
+  <text x="525" y="378" font-size="17" fill="#26384e">● F1~F4: 가로 발을 메인판 아래에 고정</text>
+  <rect x="615" y="406" width="130" height="67" rx="8" fill="#e8ecf2" stroke="#6f829c" stroke-width="3"/>
+  <text x="660" y="447" text-anchor="middle" font-size="20" font-weight="700" fill="#334b6b">Pi</text>
+  <rect x="772" y="406" width="155" height="67" rx="8" fill="#d6def9" stroke="#6679b9" stroke-width="3"/>
+  <text x="849" y="447" text-anchor="middle" font-size="18" font-weight="700" fill="#334b6b">PCA9685</text>
+  <path d="M396 581 L396 625 L525 625" fill="none" stroke="#e18a25" stroke-width="4"/>
+  <text x="535" y="631" font-size="18" font-weight="700" fill="#26384e">목재에 고정하는 타워는 이것 하나</text>
+  <rect x="60" y="654" width="990" height="43" rx="9" fill="#e7f3ed"/>
+  <text x="80" y="683" font-size="18" fill="#1d5943">레이저 타워 CH2·CH3 → 나중에 카메라 타워의 움직이는 상판에 장착</text>
+</svg>
