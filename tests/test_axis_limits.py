@@ -5,9 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from hw.limits import DEFAULT_LIMITS_PATH, LimitError, TICK_ENVELOPE, load_axis_limits
+from hw.limits import LimitError, TICK_ENVELOPE, load_axis_limits
 
 FIXTURE = Path(__file__).parent / "fixtures" / "axis-limits-test.json"
+BLANK = Path(__file__).parent / "fixtures" / "axis-limits-blank.json"
 
 
 def write(data):
@@ -25,9 +26,9 @@ class AxisLimitTest(unittest.TestCase):
         limits = load_axis_limits(FIXTURE)
         self.assertEqual(limits["laser_pan"].channel, 0)
 
-    def test_repository_template_is_unmeasured_and_refused(self):
+    def test_unmeasured_template_is_refused(self):
         with self.assertRaisesRegex(LimitError, "unmeasured"):
-            load_axis_limits(DEFAULT_LIMITS_PATH)
+            load_axis_limits(BLANK)
 
     def test_out_of_envelope_rejected(self):
         data = self.fixture()

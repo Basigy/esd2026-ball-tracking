@@ -1,0 +1,9 @@
+{
+  "note": "Test fixture: unmeasured template (all null).",
+  "axes": {
+    "laser_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "laser_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "head_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "head_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null}
+  }
+}

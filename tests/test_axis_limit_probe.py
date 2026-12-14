@@ -6,17 +6,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from hw.limits import DEFAULT_LIMITS_PATH
 from hw.limits import TICK_ENVELOPE
 from hw.pca9685 import LED0, PCA9685, FakeBus
 
 HI = TICK_ENVELOPE[1]
+BLANK = Path(__file__).parent / "fixtures" / "axis-limits-blank.json"
 from tools.axis_limit_probe import probe
 
 
 def setup():
     path = Path(tempfile.mkdtemp()) / "limits.json"
-    shutil.copy(DEFAULT_LIMITS_PATH, path)
+    shutil.copy(BLANK, path)
     bus = FakeBus()
     return path, bus, PCA9685(bus, sleep=lambda s: None)
 
