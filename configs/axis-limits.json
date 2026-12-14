@@ -1,9 +1,35 @@
 {
   "note": "PCA9685 ticks at 50 Hz, not angles. Filled only by tools/axis_limit_probe.py from supervised measurements. null = unmeasured (driver refuses the axis).",
   "axes": {
-    "laser_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
-    "laser_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
-    "head_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
-    "head_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null}
+    "laser_pan": {
+      "channel": 0,
+      "min_tick": 297,
+      "max_tick": 492,
+      "home_tick": 384,
+      "measured_at": "2026-12-14 23:05",
+      "max_source": "envelope, no stall",
+      "min_source": "stall at 282"
+    },
+    "laser_tilt": {
+      "channel": null,
+      "min_tick": null,
+      "max_tick": null,
+      "home_tick": null,
+      "measured_at": null
+    },
+    "head_pan": {
+      "channel": null,
+      "min_tick": null,
+      "max_tick": null,
+      "home_tick": null,
+      "measured_at": null
+    },
+    "head_tilt": {
+      "channel": null,
+      "min_tick": null,
+      "max_tick": null,
+      "home_tick": null,
+      "measured_at": null
+    }
   }
 }
