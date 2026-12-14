@@ -292,3 +292,70 @@ class ScenarioTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- floor grid sweep (tools.grid_sweep) -------------------------------------------------------
+def r_floor(v):
+    """Ball radius [px] of a ball whose floor contact is at image row v (lower = closer = bigger)."""
+    return 2.0 + 0.15 * v
+
+
+def floor_ball(U, V):
+    """A ball resting on the floor with its center at (U, V): r = r_floor(V + r)."""
+    return (U, V, (2.0 + 0.15 * V) / 0.85)
+
+
+def floor_spot(pan, tilt):
+    V = (tilt - TILT0 + 90 * KT - PAR_T * (2.0 - R0)) / (KT + 0.15 * PAR_T)
+    r = r_floor(V)
+    return 160 - (pan - PAN0 - PAR_P * (r - R0)) / KP, V
+
+
+class FakeAimer:
+    def __init__(self):
+        self.pos = (PAN0, TILT0)
+        self.pulses = 0
+
+    def go(self, pan, tilt, approach=None):
+        self.pos = (pan, tilt)
+
+    def pulse(self, phase):
+        from src.sensing.calib import Point
+        self.pulses += 1
+        u, v = floor_spot(*self.pos)
+        return Point(u, v) if 0 <= u < 320 and 0 <= v < 180 else None
+
+
+def floor_base():
+    from src.sensing.calib import fit_floor_pointer
+    from tools.grid_sweep import make_grid, sweep
+
+    grid = make_grid(center_pointer(), LIMITS)
+    pairs = sweep(FakeAimer(), grid, log=lambda m: None)
+    return fit_floor_pointer(pairs, "center"), len(grid), len(pairs)
+
+
+class FloorGridTest(unittest.TestCase):
+    def test_grid_covers_the_floor_and_the_map_fits_it(self):
+        floor, n_grid, n_pairs = floor_base()
+        self.assertGreaterEqual(n_pairs, 0.8 * n_grid)
+        for u, v in [(60, 110), (160, 140), (260, 160)]:
+            want = true_ticks(u, v, r_floor(v))
+            got = floor.to_ticks(u, v)            # floor point itself (no radius)
+            self.assertLess(math.hypot(got[0] - want[0], got[1] - want[1]), 1.0)
+
+    def test_floor_map_plus_learning_beats_single_depth_affine_at_new_distances(self):
+        floor, _, _ = floor_base()
+        affine = center_pointer()
+        balls = [floor_ball(u, v) for u, v in [(120, 115), (200, 135)]]        # two training hits
+        tests = [floor_ball(u, v) for u, v in [(80, 150), (240, 105), (160, 160), (100, 100)]]
+        from src.sensing.calib import fit_depth_pointer
+
+        errs = {}
+        for name, base in (("floor", floor), ("affine", affine)):
+            samples = [(U, V, r, *true_ticks(U, V, r)) for U, V, r in balls]
+            pointer = fit_depth_pointer(base, R0, samples)
+            errs[name] = max(math.hypot(*(a - b for a, b in zip(pointer.to_ticks(U, V, r), true_ticks(U, V, r)))) / (r / KT)
+                             for U, V, r in tests)   # in ball radii (tilt scale)
+        self.assertLess(errs["floor"], 0.5)
+        self.assertLess(errs["floor"], 0.5 * errs["affine"])

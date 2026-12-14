@@ -27,7 +27,7 @@ from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
 from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineConfig
 from src.control.targets import Ball, TargetTracker
-from src.sensing.calib import AffinePointer, fit_depth_pointer
+from src.sensing.calib import AffinePointer, fit_depth_pointer, load_pointer
 
 SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",), "TRAIN": ("A",)}
 LASER_AXES = ("laser_pan", "laser_tilt")
@@ -215,7 +215,7 @@ def derive_pose_pointer(first, name, head_pan):
     the same pixel needs about d more laser pan ticks. Parallax and horn offsets
     are left to the spot-based refine and the per-pose learner.
     """
-    base = first.pointer.base if hasattr(first.pointer, "base") else first.pointer
+    base = getattr(first, "affine", None) or (first.pointer.base if hasattr(first.pointer, "base") else first.pointer)
     d = head_pan - first.head["head_pan"]
     data = {**base.to_json(), "pose": name, "pan": [base.pan[0], base.pan[1], base.pan[2] + d],
             "derived_from": base.pose, "head": {**first.head, "head_pan": head_pan}}
@@ -737,8 +737,19 @@ def main(argv=None):
         name = name or None
         path = args.pointer if name is None else Path("configs") / f"pointer-{name}.json"
         derived = False
+        affine = None
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
+            affine = AffinePointer.from_json(data)
+            # floor grid map of the same pose (tools.grid_sweep) replaces the single-depth affine base
+            floor_path = Path("configs") / f"floor-{data['pose']}.json"
+            if floor_path.exists():
+                floor = json.loads(floor_path.read_text(encoding="utf-8"))
+                data = {**data, **floor, "ball_r": data.get("ball_r", 20.0)}
+                print(f"Pose {name or data['pose']}: floor map {floor_path} ({floor['pairs']} spots)", flush=True)
+        elif (Path("configs") / f"floor-{name}.json").exists():
+            data = json.loads((Path("configs") / f"floor-{name}.json").read_text(encoding="utf-8"))
+            print(f"Pose {name}: floor map configs/floor-{name}.json ({data['pairs']} spots)", flush=True)
         elif head_pan and poses:
             data = derive_pose_pointer(poses[0], name, int(head_pan))
             derived = True
@@ -748,21 +759,22 @@ def main(argv=None):
         held = data.get("head") or {axis: head[axis].home_tick for axis in head}
         if head_pan:
             held = {**held, "head_pan": int(head_pan)}
-        base = AffinePointer.from_json(data)
+        base = load_pointer(data)
         learner = None
         if not args.no_learn:
             # r0 = ball radius at calibration (auto_aim saves it); 20 px for older pointer files
             seed = ()
             if derived and poses[0].learner is not None:
-                # carry the first pose's learned tilt/depth correction; pan shifted like the pointer
-                d = data["pan"][2] - poses[0].learner.base.pan[2]
+                # carry the first pose's learned correction; pan shifted like the pointer
+                d = int(head_pan) - poses[0].head["head_pan"]
                 seed = [(u, v, r, pan + d, tilt) for u, v, r, pan, tilt in poses[0].learner.pointer.samples]
             learner = Learner(base, float(data.get("ball_r", 20.0)), Path("configs") / f"learned-{base.pose}.json", seed)
-        poses.append(Pose(name or "fixed", held, learner.pointer if learner else base, data.get("approach"), learner))
+        pose = Pose(name or "fixed", held, learner.pointer if learner else base, data.get("approach"), learner)
+        pose.affine = affine
+        poses.append(pose)
         if derived:
             print(f"Pose {name}: no calibration; laser pan shifted by the camera turn "
-                  f"({data['pan'][2] - poses[0].pointer.base.pan[2] if hasattr(poses[0].pointer, 'base') else '?'} ticks), "
-                  "refine + learning correct it", flush=True)
+                  f"({int(head_pan) - poses[0].head['head_pan']} ticks), servo + learning correct it", flush=True)
     if args.search_poses:
         if set(head) != set(HEAD_AXES):
             sys.exit("Refusing to start: camera search needs measured head_pan/head_tilt limits")
