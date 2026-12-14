@@ -448,3 +448,46 @@ class HuntTest(unittest.TestCase):
         rows = [r for r in read_rows(path) if r["spot_measured"] == "1"]
         self.assertTrue(rows)
         self.assertTrue(all(r["spot_found"] == "0" for r in rows))
+
+
+class HoldAfterSeenTest(unittest.TestCase):
+    def test_no_hunt_once_a_spot_was_seen_for_this_target(self):
+        from types import SimpleNamespace
+        runner = Runner(detect=None, rig=None, interlock=None, machine=SimpleNamespace(aim=(300, 350)),
+                        limits=LIMITS, writer=None, clock=lambda: 0.0)
+        cmd = SimpleNamespace(phase="point", role="A")
+        calls = []
+        runner.machine.nudge = lambda now, aim, label: calls.append(aim)
+        runner._spot_seen = True
+        for _ in range(4):
+            self.assertEqual(runner._hunt_step(True, None, cmd), "")
+        self.assertEqual(calls, [])
+        runner._spot_seen = False             # positive control: never seen -> probes
+        runner._hunt_step(True, None, cmd)
+        runner._hunt_step(True, None, cmd)
+        self.assertEqual(calls[0], (300, 335))   # first probe: 15 ticks up
+
+
+class LiveViewTest(unittest.TestCase):
+    def test_stream_serves_the_published_annotated_frame(self):
+        import socket
+        import urllib.request
+        from src.control.live_view import LiveView
+        from src.control.targets import Ball
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        view = LiveView(port).start()
+        try:
+            img = np.full((180, 320, 3), 40, np.uint8)
+            view.publish(img, {"ball": Ball(100, 90, 12, 0.9), "spot": (104, 92), "phase": "point",
+                               "laser_on": True, "status": "spot err 0.30 r  HIT", "pose": "right"})
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/stream", timeout=3) as resp:
+                head = resp.read(200)
+            self.assertIn(b"Content-Type: image/jpeg", head)
+            self.assertIn(b"\xff\xd8", head)        # JPEG start marker
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=3) as resp:
+                self.assertIn(b'src="/stream"', resp.read())
+        finally:
+            view.close()

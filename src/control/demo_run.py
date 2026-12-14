@@ -207,7 +207,8 @@ class Search:
 
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
-                 spot=measure_spot, log=print, approach=None, search=None, snapshot=None, learner=None):
+                 spot=measure_spot, log=print, approach=None, search=None, snapshot=None, learner=None,
+                 view=None):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
         self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
         self.search = search
@@ -217,6 +218,8 @@ class Runner:
         self._snapped = False
         self._miss = 0
         self._hunt = None   # (role, base aim, next index)
+        self._spot_seen = False  # any spot observed since this target was confirmed
+        self.view = view    # LiveView (laptop screen), optional
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -242,7 +245,11 @@ class Runner:
         if spot is not None or cmd.phase != POINT:
             self._miss = 0
             if spot is not None:
-                self._hunt = None
+                self._hunt, self._spot_seen = None, True
+            return ""
+        if self._spot_seen:
+            # Spot was in view before this correction and vanished after it: it most likely sits
+            # on the ball (rig 02:58: hunt moved the laser off a near-hit), so hold, do not hunt.
             return ""
         if not spot_measured:
             return ""
@@ -348,7 +355,7 @@ class Runner:
         if self.search is not None:
             self._search_step(t0, cmd)
         if cmd.event and "confirmed" in cmd.event:
-            self._hunt, self._miss = None, 0
+            self._hunt, self._miss, self._spot_seen = None, 0, False
         learned = self._learn(cmd, spot)
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
@@ -391,6 +398,20 @@ class Runner:
         })
         if cmd.event:
             self.log(f"[{t0 - self.start:7.2f}s] {cmd.event} -> {self.machine.phase} laser={reason}")
+        if self.view is not None:
+            if err is not None and ball is not None and ball.r > 0:
+                status = f"spot err {err / ball.r:.2f} r" + ("  HIT" if err <= 0.5 * ball.r else "")
+            elif spot_measured:
+                status = "spot not in view"
+            else:
+                status = cmd.event or ""
+            try:
+                self.view.publish(image, {"ball": ball, "others": [b for b in balls if b is not ball],
+                                          "spot": spot, "phase": phase, "laser_on": on, "status": status,
+                                          "pose": self.search.pose.name if self.search is not None else ""})
+            except Exception as exc:  # the view must never stop the demo
+                self.log(f"view error: {exc}")
+                self.view = None
         self.tick += 1
 
 
@@ -438,6 +459,8 @@ def parse_args(argv=None):
                    help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
     p.add_argument("--no-learn", action="store_true",
                    help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
+    p.add_argument("--view-port", type=int, default=8080,
+                   help="live view on the Pi at 127.0.0.1:PORT (laptop: ssh -N -L 8080:127.0.0.1:8080 labpi); 0 = off")
     p.add_argument("--auto-arm", action="store_true", help="dry runs only: arm without a key press")
     p.add_argument("--hit-ratio", type=float, default=0.5,
                    help="ASSUMPTION pending student approval; logged in meta only, not used for control")
@@ -541,6 +564,11 @@ def main(argv=None):
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
                         approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
                         learner=poses[0].learner)
+        if args.view_port:
+            from src.control.live_view import LiveView
+            runner.view = LiveView(args.view_port).start()
+            print(f"Live view on 127.0.0.1:{args.view_port} (laptop: ssh -N -L {args.view_port}:127.0.0.1:"
+                  f"{args.view_port} labpi, then http://localhost:{args.view_port})", flush=True)
         machine.in_workspace = runner.in_workspace
         machine.clamp = runner.clamp_aim
         capture = None
@@ -580,6 +608,8 @@ def main(argv=None):
             if capture is not None:
                 capture.join(timeout=3.0)  # let the camera close itself (no atexit 'Unable to stop preview')
             watchdog.stop()
+            if runner.view is not None:
+                runner.view.close()
             try:
                 rig.home()
             except Exception as exc:  # still release below
