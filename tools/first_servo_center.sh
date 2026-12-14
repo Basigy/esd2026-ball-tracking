@@ -78,9 +78,17 @@ case $1 in
   ;;
 esac
 
+first_tick=1
 for tick in "${ticks[@]}"; do
   set_ticks "$tick"
-  sleep 0.4
+  if ((first_tick)); then
+    # A loaded tower may start at an end stop after PWM was disabled.
+    # Let the nominal center settle before commanding either direction.
+    sleep 2
+    first_tick=0
+  else
+    sleep 0.4
+  fi
 done
 off
 echo "CH${channel} bench pulse finished; output is OFF."
