@@ -1,4 +1,4 @@
-"""Short, unloaded CH0+CH2 bench check. Run only beside the powered rig.
+"""Short, unloaded two-channel bench check. Run only beside the powered rig.
 
 This is a two-axis power exploration, not the optical tracking controller.
 The script never enables the laser and attempts to turn all four PWM outputs
@@ -51,7 +51,9 @@ def stop(_signum: int, _frame: object) -> None:
     raise KeyboardInterrupt
 
 
-def run() -> None:
+def run(channels: tuple[int, int] = CHANNELS) -> None:
+    if len(channels) != 2 or len(set(channels)) != 2 or any(channel not in ALL_CHANNELS for channel in channels):
+        raise ValueError("Select two different channels from 0..3")
     if not os.path.exists("/dev/i2c-1"):
         raise RuntimeError("/dev/i2c-1 is missing; check Pi I²C setup")
     signal.signal(signal.SIGTERM, stop)
@@ -66,7 +68,7 @@ def run() -> None:
         time.sleep(0.01)
         put(0x00, awake | 0xA0)
         for ticks in BENCH_PULSE_TICKS:
-            for channel in CHANNELS:
+            for channel in channels:
                 set_ticks(channel, ticks)
             time.sleep(BENCH_HOLD_SECONDS)
     finally:
@@ -75,18 +77,22 @@ def run() -> None:
                 output_off(channel)
             except (OSError, subprocess.CalledProcessError):
                 pass
-    print("CH0+CH2 short bench check finished; CH0..CH3 outputs OFF.")
+    print(f"CH{channels[0]}+CH{channels[1]} short bench check finished; CH0..CH3 outputs OFF.")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true", help="actually send bench pulses")
+    parser.add_argument("--channels", type=int, nargs=2, default=CHANNELS, metavar=("FIRST", "SECOND"))
     args = parser.parse_args()
+    channels = tuple(args.channels)
+    if len(set(channels)) != 2 or any(channel not in ALL_CHANNELS for channel in channels):
+        parser.error("Select two different channels from 0..3")
     if not args.run:
-        print(f"DRY RUN: channels={CHANNELS}, ticks={BENCH_PULSE_TICKS}, hold={BENCH_HOLD_SECONDS}s")
+        print(f"DRY RUN: channels={channels}, ticks={BENCH_PULSE_TICKS}, hold={BENCH_HOLD_SECONDS}s")
         print("No I²C writes were made. Add --run only beside the rig after checking clear motion paths.")
         return
-    run()
+    run(channels)
 
 
 if __name__ == "__main__":
