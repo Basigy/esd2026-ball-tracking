@@ -27,6 +27,7 @@ class MachineConfig:
     clamp_margin_ticks: float = 30.0  # aim estimated just past the limits: clamp inside and let refine decide
     train: bool = False               # TRAIN: after each dwell wait for the ball to be moved, never finish
     train_moved_ratio: float = 1.5    # a placement is new once the ball moved > 1.5 radius
+    track_ratio: float = 3.0          # POINT: ball moved 0.5..3 radius since the last frame -> follow it, laser stays ON
 
 
 @dataclass
@@ -60,6 +61,8 @@ class DemoMachine:
     events: list = field(default_factory=list)
     refines: int = 0
     trained: object = None
+    hold: bool = False                   # runner: do not end the dwell yet (TRAIN goals left)
+    last_seen: object = None
 
     @property
     def role(self):
@@ -106,6 +109,17 @@ class DemoMachine:
         self.aim, self.aimed_ball = aim, ball
         self.refines += 1
         self._go(MOVE, now, f"refine{self.refines}")
+        return aim
+
+    def servo(self, aim):
+        """POINT: small correction with the laser kept ON (student 2026-12-15 03:3x, <= SERVO_MAX ticks)."""
+        if self.phase != POINT:
+            return None
+        if not self.in_workspace(aim) and self.clamp is not None:
+            aim = self.clamp(aim, self.config.clamp_margin_ticks) or aim
+        if not self.in_workspace(aim):
+            return None
+        self.aim = aim
         return aim
 
     def nudge(self, now, aim, label):
@@ -172,8 +186,17 @@ class DemoMachine:
                 self.lost_at = now
                 cmd.event = self._go(LOST, now, "lost")
             elif hypot(ball.u - self.aimed_ball.u, ball.v - self.aimed_ball.v) > self.config.moved_tol_ratio * ball.r:
-                self.anchor, self.count = ball, 1
-                cmd.event = self._go(CONFIRM, now, "moved")
+                prev = self.last_seen or self.aimed_ball
+                if hypot(ball.u - prev.u, ball.v - prev.v) <= self.config.track_ratio * ball.r:
+                    # rolling / nudged ball: keep pointing, the runner's spot servo follows it
+                    self.aimed_ball = ball
+                    cmd.event = "track"
+                    cmd.laser_wanted = True
+                else:
+                    self.anchor, self.count = ball, 1
+                    cmd.event = self._go(CONFIRM, now, "moved")
+            elif self.hold:
+                cmd.laser_wanted = True
             elif now - self.since >= self.config.dwell_s and self.config.train:
                 self.trained = ball
                 cmd.event = self._go(WAIT, now, "train_next")
@@ -197,5 +220,6 @@ class DemoMachine:
                 cmd.event = self._go(HOME, now, "lost_home")
                 cmd.go_home = True
 
+        self.last_seen = ball
         cmd.phase, cmd.role, cmd.aim = self.phase, self.role, self.aim
         return cmd

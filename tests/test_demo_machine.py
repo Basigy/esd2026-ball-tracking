@@ -102,12 +102,21 @@ class L3Test(unittest.TestCase):
 
 
 class L4Test(unittest.TestCase):
-    def test_rolling_ball_keeps_laser_off_until_still(self):
+    def test_rolling_ball_is_tracked_with_the_laser_on(self):
+        # bonus scenario (student 2026-12-15 03:3x): a slowly rolling ball keeps the laser on it
         d = Driver(machine(dwell_s=30))
         d.run({"A": A}, 4)
         rolling = [d.frame({"A": Ball(110 + 15 * i, 100, 10, 0.9)}) for i in range(6)]
-        self.assertFalse(any(c.laser_wanted for c in rolling))
-        self.assertTrue(all(c.phase == CONFIRM for c in rolling))
+        self.assertTrue(all(c.laser_wanted for c in rolling))
+        self.assertTrue(all(c.phase == POINT for c in rolling))
+        self.assertIn("track", [c.event for c in rolling])
+
+    def test_fast_jump_still_reconfirms_with_the_laser_off(self):
+        d = Driver(machine(dwell_s=30))
+        d.run({"A": A}, 4)
+        jumps = [d.frame({"A": Ball(110 + 45 * i, 100, 10, 0.9)}) for i in range(1, 4)]
+        self.assertFalse(any(c.laser_wanted for c in jumps))
+        self.assertEqual(jumps[0].event, "moved")
         stopped = Ball(200, 100, 10, 0.9)
         d.run({"A": stopped}, 4)
         self.assertEqual(d.m.phase, POINT)

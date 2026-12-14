@@ -117,11 +117,9 @@ class DemoRunTest(unittest.TestCase):
         self.assertGreaterEqual(result["refines"], 1)
         self.assertEqual(result["final_hit_rate"], 1.0)
         rows = read_rows(path)
-        moves = [r for r in rows if "refine" in r["event"]]
+        moves = [r for r in rows if "refine" in r["event"] or "servo" in r["event"]]
         self.assertTrue(moves)
-        events = [e for _, e in machine.events]
-        self.assertIn("refine1", events)
-        self.assertEqual(check(path)[0], [])  # the refine row must not look like "ON in settle"
+        self.assertEqual(check(path)[0], [])  # correction rows must not look like "ON in settle"
 
     def test_far_miss_outside_the_ball_roi_is_found_and_refined(self):
         # spot 4 r away: outside the 2.5 r ball ROI but inside the frame
@@ -131,19 +129,22 @@ class DemoRunTest(unittest.TestCase):
         self.assertGreaterEqual(result["refines"], 1)
         self.assertEqual(result["final_hit_rate"], 1.0)
 
-    def test_keeps_correcting_past_two_until_the_hit(self):
-        # Rig 2026-12-15 02:45: binding tilt moved the spot far less than commanded; 2 corrections stopped at 0.82 r.
+    def test_binding_tilt_still_converges_to_the_hit(self):
+        # Rig 2026-12-15 02:45: binding tilt moved the spot far less than commanded; 2 OFF corrections
+        # stopped at 0.82 r. The ON servo measures the real response and keeps going.
         world = World([(160, 90)], bias=(30.0, 0.0))
-        two, _, _ = simulate(world, refine_max=2, slope=0.4, frames=40)
-        many, _, _ = simulate(world, refine_max=8, slope=0.4, frames=40)
-        self.assertLess(score(two, 0.5)["final_hit_rate"], 1.0)   # premise / positive control
-        result = score(many, 0.5)
+        none, _, _ = simulate(world, refine_max=0, slope=0.4, frames=40)
+        servo, _, _ = simulate(world, refine_max=8, slope=0.4, frames=40)
+        self.assertLess(score(none, 0.5)["final_hit_rate"], 0.5)   # premise / positive control
+        result = score(servo, 0.5)
         self.assertGreater(result["refines"], 2)
         self.assertEqual(result["final_hit_rate"], 1.0)
 
-    def test_refine_never_moves_with_the_laser_on(self):
+    def test_moves_with_the_laser_on_are_small(self):
+        # student 2026-12-15 03:3x: only corrections <= SERVO_MAX_TICKS per axis may run with the laser ON
         import hw.pca9685 as pmod
-        lasers, moves = [], []
+        from src.control.demo_run import SERVO_MAX_TICKS
+        lasers, on_moves, off_moves = [], [], []
         original_laser, original_ramp = FakeLaser.__init__, pmod.ServoRig._ramp
 
         def capture(self_, *a, **k):
@@ -151,9 +152,8 @@ class DemoRunTest(unittest.TestCase):
             lasers.append(self_)
 
         def guarded(rig_self, goal):
-            moves.append(goal)
-            if lasers:
-                self.assertFalse(lasers[0].is_on, "laser ON during a servo move")
+            step = max(abs(goal[a] - rig_self.current.get(a, goal[a])) for a in goal)
+            (on_moves if lasers and lasers[0].is_on else off_moves).append(step)
             return original_ramp(rig_self, goal)
 
         FakeLaser.__init__, pmod.ServoRig._ramp = capture, guarded
@@ -161,7 +161,9 @@ class DemoRunTest(unittest.TestCase):
             simulate(World([(150, 100)], bias=(8.0, 0.0)))
         finally:
             FakeLaser.__init__, pmod.ServoRig._ramp = original_laser, original_ramp
-        self.assertGreaterEqual(len(moves), 2)  # premise: the refine move happened
+        self.assertTrue(on_moves)                   # premise: the servo corrected with the laser ON
+        self.assertLessEqual(max(on_moves), SERVO_MAX_TICKS + 0.5)
+        self.assertGreater(max(off_moves), SERVO_MAX_TICKS)  # the big first move ran with the laser OFF
 
     def test_l2_occlusion_turns_laser_off_and_reacquires(self):
         path, _, _ = simulate(World([(150, 100)]), frames=55, hide=range(10, 14))
@@ -456,7 +458,7 @@ class HoldAfterSeenTest(unittest.TestCase):
         from types import SimpleNamespace
         runner = Runner(detect=None, rig=None, interlock=None, machine=SimpleNamespace(aim=(300, 350)),
                         limits=LIMITS, writer=None, clock=lambda: 0.0)
-        cmd = SimpleNamespace(phase="point", role="A")
+        cmd = SimpleNamespace(phase="point", role="A", ball=None)   # no ball: no peek, straight to the hunt
         calls = []
         runner.machine.nudge = lambda now, aim, label: calls.append(aim)
         runner._spot_seen = True
@@ -531,9 +533,12 @@ class TrainTest(unittest.TestCase):
         learner, rows = train_session(self.PLACEMENTS)
         events = " ".join(r["event"] for r in rows)
         self.assertEqual(events.count("train_next"), len(self.PLACEMENTS))
-        self.assertIn("probe6", events)
+        self.assertIn("goal4", events)
         self.assertGreaterEqual(len(learner.pointer.samples), 4 * len(self.PLACEMENTS))
         self.assertTrue(all(r["laser_on"] == "0" for r in rows if r["phase"] in ("move", "settle")))
+        firsts = [float(r["t"]) for r in rows if "confirmed" in r["event"]]
+        nexts = [float(r["t"]) for r in rows if "train_next" in r["event"]]
+        self.assertLess(max(b - a for a, b in zip(firsts, nexts)), 6.0)  # one placement in a few seconds
 
     def test_trained_pointer_first_shot_beats_untrained_at_a_new_placement(self):
         from src.control.demo_run import Learner

@@ -122,11 +122,24 @@ HUNT_AFTER = 2
 # commanded tilt moved >= STUCK_TICKS but the spot moved < STUCK_PX -> do not learn, re-approach.
 STUCK_TICKS, STUCK_PX = 12, 3.0
 STUCK_FAR_TICKS, STUCK_BELOW_TICKS = 40, 30   # agent assumption
+# Spot servo with the laser ON (student 2026-12-15 03:3x): small corrections every frame instead of
+# OFF -> move -> settle -> OFF frame -> ON (1.75 s median per correction in the 03:16 TRAIN run).
+SERVO_MAX_TICKS = 6      # per axis per frame while ON (student-approved bound)
+SERVO_BIG_TICKS = 15     # larger corrections go through the laser-OFF refine
+SERVO_GAIN = 0.8
+SERVO_TOL_RATIO = 0.25   # agent assumption: stop correcting inside 0.25 radius
+# TRAIN: the servo visits these goals (ball radii offsets) before the center, one sample per frame
+TRAIN_GOALS = ((1.2, 0), (0, 1.2), (-1.2, 0), (0, -1.2))  # then the center
+TRAIN_GOAL_FRAMES = 6    # move on from a goal after this many measured frames
 SPOT_LEARN_RATIO = 2.5   # agent assumption: spots this close to the ball are at its depth
 # TRAIN: probe aims around each ball placement, as pixel offsets in ball radii (du, dv),
 # turned into ticks through the current pointer so the spread suits any distance.
 PROBES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1))
 HUNT_TILT = (-15, 15, -30, 30, -45, 45)   # agent assumption; + = down
+# Spot unseen right after a shot may sit ON the yellow ball (invisible) -- a hit. Before hunting, peek:
+# with the laser ON, step the aim PEEK_RADII radii sideways (<= SERVO_MAX_TICKS per frame). A spot
+# appearing beside the ball proves the shot was close; the servo then brings it back and holds.
+PEEK_RADII = 1.5
 
 
 def measure_spot(off_ref, image, ball):
@@ -242,8 +255,16 @@ class Runner:
         self.view = view    # LiveView (laptop screen), optional
         self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
         self._probe, self._probe_miss = None, 0
-        self._last_obs = None   # (role, pan, tilt, spot_v) of the last observed spot
+        self._last_obs = None   # (role, pan, tilt, spot_u, spot_v) reference for the stuck check
         self._stuck = 0         # consecutive stuck detections for this target
+        self._servo_prev = None  # (pan, tilt, spot_u, spot_v) of the previous servo frame
+        self._gain = [None, None]  # measured px per tick (pan->u, tilt->v) for this target
+        self._moved_at = None    # last servo move while ON: frames before it settled are not measured
+        self._servos = 0         # servo corrections for this target (shot = refines + servos)
+        self._done = []          # (pose, ball) of targets already pointed at (L3 with camera search)
+        self._peek = None        # [role, target aim, arrived] while peeking for a hidden spot
+        self._goal = 0           # TRAIN goal index
+        self._goal_frames = 0
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -289,6 +310,9 @@ class Runner:
         self._miss += 1
         if self._miss < HUNT_AFTER:
             return ""
+        peeked = self._peek_step(cmd)
+        if peeked is not None:
+            return peeked
         if self._hunt is None or self._hunt[0] != cmd.role:
             self._hunt = (cmd.role, self.machine.aim, 0)
         role, base, index = self._hunt
@@ -307,21 +331,113 @@ class Runner:
                 return f"hunt{index}(tilt{HUNT_TILT[index - 1]:+d})"
         return ""
 
+    def _peek_step(self, cmd):
+        """Laser ON: walk the aim sideways in small steps; returns an event, or None when done."""
+        ball, aim = cmd.ball, self.machine.aim
+        if ball is None or aim is None or self.machine.config.refine_max <= 0:
+            return None
+        if self._peek is None:
+            side = 1.0 if ball.u < 160 else -1.0   # toward the frame center
+            pointer = self.machine.pointer
+            a = pointer.to_ticks(ball.u, ball.v, ball.r)
+            b = pointer.to_ticks(ball.u + side * PEEK_RADII * ball.r, ball.v, ball.r)
+            self._peek = [cmd.role, (aim[0] + b[0] - a[0], aim[1] + b[1] - a[1]), False]
+        role, target, arrived = self._peek
+        if role != cmd.role or arrived:
+            return None
+        step = [max(-SERVO_MAX_TICKS, min(SERVO_MAX_TICKS, t - c)) for t, c in zip(target, aim)]
+        moved = self.machine.servo((aim[0] + step[0], aim[1] + step[1]))
+        if moved is None:
+            self._peek[2] = True
+            return None
+        if abs(target[0] - moved[0]) < 0.5 and abs(target[1] - moved[1]) < 0.5:
+            self._peek[2] = True
+        self.rig.move(dict(zip(LASER_AXES, moved)))   # laser stays ON: small step only
+        self._moved_at = self.clock()
+        self._miss = HUNT_AFTER - 1   # one more measured frame decides
+        return f"peek({step[0]:+.0f},{step[1]:+.0f})"
+
     def _stuck_check(self, cmd, spot):
-        """Flag a tilt that was commanded to move but whose spot did not follow."""
+        """Flag a tilt that was commanded to move but whose spot did not follow (cumulative)."""
         aim = self.machine.aim
         if spot is None or aim is None or cmd.phase != POINT:
             return ""
-        last, self._last_obs = self._last_obs, (cmd.role, aim[0], aim[1], spot[1])
-        if last is None or last[0] != cmd.role or (last[1], last[2]) == (aim[0], aim[1]):
-            if last is not None and (last[1], last[2]) == (aim[0], aim[1]):
-                self._last_obs = last  # same aim, later frame: keep the first observation
+        ref = self._last_obs
+        if ref is None or ref[0] != cmd.role:
+            self._last_obs = (cmd.role, aim[0], aim[1], spot[0], spot[1])
             return ""
-        if abs(aim[1] - last[2]) >= STUCK_TICKS and abs(spot[1] - last[3]) < STUCK_PX and abs(aim[0] - last[1]) < 4:
+        if abs(spot[1] - ref[4]) >= STUCK_PX or abs(aim[0] - ref[1]) >= 4:
+            self._last_obs = (cmd.role, aim[0], aim[1], spot[0], spot[1])  # spot followed (or pan moved)
+            self._stuck = 0
+            return ""
+        if abs(aim[1] - ref[2]) >= STUCK_TICKS:
             self._stuck += 1
+            self._last_obs = (cmd.role, aim[0], aim[1], spot[0], spot[1])
             return f"stuck_tilt{self._stuck}"
-        self._stuck = 0
         return ""
+
+    def _pose_name(self):
+        return self.search.pose.name if self.search is not None else ""
+
+    def _is_done(self, ball):
+        return any(pose == self._pose_name() and ((b.u - ball.u) ** 2 + (b.v - ball.v) ** 2) ** 0.5 <= 2.5 * b.r
+                   for pose, b in self._done)
+
+    def _servo_goal(self, ball):
+        if not self.train or self._goal >= len(TRAIN_GOALS):
+            return ball.u, ball.v, True
+        du, dv = TRAIN_GOALS[self._goal]
+        return ball.u + du * ball.r, ball.v + dv * ball.r, False
+
+    def _servo_step(self, cmd, spot, on):
+        """Laser ON: move a few ticks toward the goal pixel. Returns (event, needs_off_refine)."""
+        ball, aim = cmd.ball, self.machine.aim
+        if not on or spot is None or ball is None or aim is None or cmd.phase != POINT:
+            return "", False
+        if self.machine.config.refine_max <= 0:
+            return "", False  # baseline: one-shot pointer aim, no correction at all
+        gu, gv, final = self._servo_goal(ball)
+        eu, ev = gu - spot[0], gv - spot[1]
+        if self.train and not final:
+            self._goal_frames += 1
+            if (eu * eu + ev * ev) ** 0.5 <= 0.5 * ball.r or self._goal_frames >= TRAIN_GOAL_FRAMES:
+                self._goal, self._goal_frames = self._goal + 1, 0
+                self.machine.hold = self._goal < len(TRAIN_GOALS)
+                return f"goal{self._goal}", False
+        elif (eu * eu + ev * ev) ** 0.5 <= SERVO_TOL_RATIO * ball.r:
+            self._servo_prev = None
+            return "", False
+        pointer = self.machine.pointer
+        want, got = pointer.to_ticks(gu, gv, ball.r), pointer.to_ticks(spot[0], spot[1], ball.r)
+        step = [want[0] - got[0], want[1] - got[1]]
+        # B: measured response of this target (binding tilt moves the spot less than the map says)
+        prev = self._servo_prev
+        if prev is not None:
+            for axis, (d_tick, d_px, err_px) in enumerate(((aim[0] - prev[0], spot[0] - prev[2], eu),
+                                                         (aim[1] - prev[1], spot[1] - prev[3], ev))):
+                if abs(d_tick) >= 2:
+                    measured = d_px / d_tick
+                    model = (err_px / step[axis]) if abs(step[axis]) > 1e-6 else None
+                    if model and measured * model > 0 and 0.2 <= measured / model <= 5:
+                        old = self._gain[axis]
+                        self._gain[axis] = measured if old is None else 0.5 * old + 0.5 * measured
+            for axis, err_px in enumerate((eu, ev)):
+                if self._gain[axis]:
+                    step[axis] = err_px / self._gain[axis]
+        if max(abs(step[0]), abs(step[1])) > SERVO_BIG_TICKS and final:
+            return "", True  # far off: the laser-OFF refine handles it
+        step = [max(-SERVO_MAX_TICKS, min(SERVO_MAX_TICKS, SERVO_GAIN * x)) for x in step]
+        if abs(step[0]) < 0.5 and abs(step[1]) < 0.5:
+            return "", False
+        target = (aim[0] + step[0], aim[1] + step[1])
+        moved = self.machine.servo(target)
+        if moved is None or (abs(moved[0] - aim[0]) < 0.5 and abs(moved[1] - aim[1]) < 0.5):
+            return "", False   # pinned at a limit: nothing to move
+        self._servo_prev = (aim[0], aim[1], spot[0], spot[1])
+        self.rig.move(dict(zip(LASER_AXES, moved)))  # laser stays ON: small step only
+        self._moved_at = self.clock()
+        self._servos += 1
+        return f"servo({step[0]:+.0f},{step[1]:+.0f})", False
 
     def _learn(self, cmd, spot):
         """Add one sample per aim: the observed spot pixel and the ticks that put it there.
@@ -333,14 +449,15 @@ class Runner:
         ball, aim = cmd.ball, self.machine.aim
         if learner is None or spot is None or ball is None or aim is None or cmd.phase != POINT:
             return ""
-        if (cmd.role, aim) == self._learned_aim:
+        key = (cmd.role, round(aim[0], 1), round(aim[1], 1))
+        if key == self._learned_aim:
             return ""
         if ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5 > SPOT_LEARN_RATIO * ball.r:
             return ""
         self.machine.pointer = learner.add((spot[0], spot[1], ball.r, aim[0], aim[1]))
         if self.search is not None:
             self.search.pose.pointer = self.machine.pointer
-        self._learned_aim = (cmd.role, aim)
+        self._learned_aim = key
         return f"learn{len(self.machine.pointer.samples)}"
 
     def _probe_step(self, spot_measured, spot, cmd, learned):
@@ -419,6 +536,12 @@ class Runner:
         t0 = self.clock()
         balls = [Ball.from_box(box) for box in self.detect(image)]
         roles = self.tracker.update(balls)
+        want = self.machine.role
+        if want and want not in roles and self.machine.index > 0 and len(balls) == 1 and not self._is_done(balls[0]):
+            # L3 with camera search (student 2026-12-15 03:3x: one ball in view, one outside): a lone
+            # ball that is not a target already done is the next target.
+            roles = {want: balls[0]}
+            self.tracker.last[want] = balls[0]
         laser_was_on_since = self.interlock.on_since
         cmd = self.machine.step(t0, roles, frame_ts)
         if cmd.take_off_ref:
@@ -439,7 +562,8 @@ class Runner:
         self._budget_role = cmd.role
 
         spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
-                         and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT)
+                         and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT
+                         and (self._moved_at is None or frame_ts >= self._moved_at + SPOT_DELAY_S))
         spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
         if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
             self._snapped = True
@@ -447,35 +571,52 @@ class Runner:
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         if self.search is not None:
             self._search_step(t0, cmd)
+        if cmd.event and ("next_target" in cmd.event or "dwell_done" in cmd.event) and self.machine.aimed_ball:
+            self._done.append((self._pose_name(), self.machine.aimed_ball))
         if cmd.event and "confirmed" in cmd.event:
             self._hunt, self._miss, self._spot_seen = None, 0, False
             self._probe, self._probe_miss = None, 0
             self._last_obs, self._stuck = None, 0
+            self._servo_prev, self._gain, self._moved_at = None, [None, None], None
+            self._goal, self._goal_frames, self._servos = 0, 0, 0
+            self._peek = None
+            self.machine.hold = self.train
+        if spot is not None and cmd.phase == POINT:
+            self._spot_seen = True   # any observation for this target (servo frames included)
         stuck = self._stuck_check(cmd, spot)
         learned = "" if stuck else self._learn(cmd, spot)
         if stuck:
             cmd.event = (cmd.event + " " if cmd.event else "") + stuck
         ball = cmd.ball
-        shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
+        shot = self.machine.refines + self._servos  # 0 = one-shot pointer aim (baseline); >0 = after corrections
         current = dict(self.rig.current)
         phase = self.machine.phase  # phase when this frame was taken (before a refine move)
-        probed = self._probe_step(spot_measured, spot, cmd, learned)
+        probed = ""
         refined = None
-        if spot and not probed and not self.probing:
+        unstick = bool(stuck and spot)
+        if unstick:
+            # unstick: laser OFF, re-approach the same aim from farther / from below
+            refined = self.machine.nudge(self.clock(), self.machine.aim, "unstick")
+        servoed, big = ("", False) if refined is not None else self._servo_step(cmd, spot, on)
+        if servoed:
+            cmd.event = (cmd.event + " " if cmd.event else "") + servoed
+        elif spot and big and refined is None:
             refined = self.machine.refine(self.clock(), spot, ball)
         if refined is not None:
             self.interlock.update(False, False, False)  # OFF before any motion
             self.interlock.new_target()  # each ON stretch between corrections gets its own 5 s budget
+            self._servo_prev, self._gain = None, [None, None]
             approach = self._approach()
             if approach and self.machine.refines >= 3 and not self._stuck:  # binding tilt: approach from farther away
                 approach = {axis: 2.5 * ticks for axis, ticks in approach.items()}
             self.rig.move(dict(zip(LASER_AXES, refined)), approach=approach)
             self.off_ref = None
             self.machine.arrived(self.clock())
-            cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
+            label = "unstick" if unstick else f"refine{self.machine.refines}"
+            cmd.event = (cmd.event + " " if cmd.event else "") + label
         if probed:
             cmd.event = (cmd.event + " " if cmd.event else "") + probed
-        if refined is None and not probed and not self.probing:
+        if refined is None and not servoed:
             hunted = self._hunt_step(spot_measured, spot, cmd)
             if hunted:
                 cmd.event = (cmd.event + " " if cmd.event else "") + hunted
