@@ -49,8 +49,10 @@ class TargetTracker:
         return roles
 
     def _match_single(self, ball):
-        if not self.last:
-            return {"A": ball}
+        if len(self.last) <= 1:
+            # Only one role ever seen: a lone ball is that role even after a jump (ball moved by
+            # hand, camera turned to another search pose). The gate only separates A from B.
+            return {next(iter(self.last), "A"): ball}
         role, ref = min(self.last.items(), key=lambda item: hypot(item[1].u - ball.u, item[1].v - ball.v))
         if hypot(ref.u - ball.u, ref.v - ball.v) <= self.gate_px:
             return {role: ball}
