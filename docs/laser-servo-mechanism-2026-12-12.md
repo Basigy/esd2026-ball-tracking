@@ -65,7 +65,7 @@
 
 [점등 시험 배선도](assets/ky008-style-laser-test-wiring.svg)는 **`S`와 `−` 표기를 둘 다 실물에서 확인한 경우에만** 적용함. 전원을 모두 뺀 상태에서 검은 전원 모듈의 확인된 5 V `+` 레일을 모듈 `S`에, 같은 전원 모듈의 GND 레일을 모듈 `−`에 각각 암 커넥터 점퍼선으로 연결하고 가운데 핀은 비움. 이 연결에서는 전원이 켜져 있는 동안 빛이 계속 나므로 무광 차광판을 향하는 고정 시험에만 사용함. 9 V 어댑터 또는 PCA9685 녹색 서보 전원 단자를 레이저 핀에 직접 연결하지 않음.
 
-`S`가 광원 전류를 직접 공급하는 KY-008 변종이라면 Pi GPIO에 바로 연결하면 안 됨. Raspberry Pi 공식 문서는 Pi 3 계열 GPIO 한 핀의 안전 전류 한도를 16 mA로 제시하고, KY-008 사례에서는 약 30 mA가 관찰됨. **자동 ON/OFF**는 검증된 별도 스위칭 소자나 드라이버를 5 V 전원 경로에 둔 뒤 Pi의 3.3 V GPIO로 제어하는 단계로 분리함. 보유 스위칭 소자의 모델·배선이 확인되기 전에는 GPIO나 PCA9685의 서보 PWM 핀에 레이저 모듈을 꽂지 않음. [Pi 공식 GPIO 전류 한도](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio-and-the-40-pin-header) · [KY-008 변종 사례](https://forum.arduino.cc/t/does-anyone-know-how-to-wire-up-the-ky-008-laser-transmitter-module/304640)
+**후속 정정(2026-12-14):** `S`가 광원 전류를 직접 공급하는 형태여도 3.3 V에서 소비 전류가 Pi GPIO 한 핀의 16 mA 한도 안이라면 GPIO로 직접 제어할 수 있음. 다만 5 V에서 약 30 mA인 KY-008 사례만으로 이 실물 기판의 3.3 V 전류를 확정할 수 없음. 학생은 `S`에 3.3 V를 넣어 점등, 가운데 핀에서는 미점등, GPIO17의 짧은 펄스에서 점등을 관찰함. **실물 전류는 미측정**이며 장시간 구동이나 자동 점등의 전기적 안전성을 입증하지 않음. 최신 배선·실험 범위는 [GPIO17 첫 펄스 기록](gpio17-laser-first-pulse-2026-12-14.md)을 따름. [Pi 공식 GPIO 전류 한도](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio-and-the-40-pin-header) · [KY-008 변종 사례](https://forum.arduino.cc/t/does-anyone-know-how-to-wire-up-the-ky-008-laser-transmitter-module/304640)
 
 ## 다른 제작 사례에서 가져올 점
 
