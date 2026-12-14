@@ -7,7 +7,11 @@ import numpy as np
 
 
 class NcnnBallDetector:
-    """Return the highest scoring sports-ball box from a local YOLO26 export."""
+    """Detect sports-ball boxes with a local YOLO26 export.
+
+    Calling the detector keeps the old single-box contract (best box or None);
+    detect_all() returns every box that survives NMS, best first.
+    """
 
     def __init__(self, folder: Path, size: int, confidence: float, threads: int):
         try:
@@ -35,6 +39,10 @@ class NcnnBallDetector:
         self.class_id = 32
 
     def __call__(self, frame):
+        boxes = self.detect_all(frame)
+        return boxes[0] if boxes else None
+
+    def detect_all(self, frame, iou=0.45):
         height, width = frame.shape[:2]
         scale = min(self.size / width, self.size / height)
         new_width, new_height = round(width * scale), round(height * scale)
@@ -54,15 +62,39 @@ class NcnnBallDetector:
             predictions = np.array(output)
         if predictions.ndim != 2 or predictions.shape[0] != 84:
             raise RuntimeError("Unexpected NCNN output layout. Use the tested YOLO26n export.")
-        scores = predictions[4:]
-        confidence = scores[self.class_id]
-        indices = np.flatnonzero((scores.argmax(axis=0) == self.class_id) & (confidence > self.confidence))
-        if not indices.size:
-            return None
-        best = indices[confidence[indices].argmax()]
-        cx, cy, w, h = predictions[:4, best]
+        return decode_ball_boxes(
+            predictions, self.class_id, self.confidence, scale, left, top, width, height, iou
+        )
+
+
+def decode_ball_boxes(predictions, class_id, confidence, scale, left, top, width, height, iou=0.45):
+    """Turn an 84xN YOLO output into NMS-filtered ball boxes in frame pixels."""
+    scores = predictions[4:]
+    ball = scores[class_id]
+    indices = np.flatnonzero((scores.argmax(axis=0) == class_id) & (ball > confidence))
+    boxes = []
+    for index in indices:
+        cx, cy, w, h = predictions[:4, index]
         x1 = np.clip((cx - w / 2 - left) / scale, 0, width)
         x2 = np.clip((cx + w / 2 - left) / scale, 0, width)
         y1 = np.clip((cy - h / 2 - top) / scale, 0, height)
         y2 = np.clip((cy + h / 2 - top) / scale, 0, height)
-        return [float(x1), float(y1), float(x2), float(y2), float(confidence[best])]
+        boxes.append([float(x1), float(y1), float(x2), float(y2), float(ball[index])])
+    return nms(boxes, iou)
+
+
+def box_iou(a, b):
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def nms(boxes, iou=0.45):
+    """Greedy non-maximum suppression; boxes are [x1, y1, x2, y2, score]."""
+    kept = []
+    for box in sorted(boxes, key=lambda item: item[4], reverse=True):
+        if all(box_iou(box, other) <= iou for other in kept):
+            kept.append(box)
+    return kept
