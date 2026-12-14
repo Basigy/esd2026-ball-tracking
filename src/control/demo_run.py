@@ -118,6 +118,10 @@ SPOT_BORDER_PX = 8  # agent assumption: full-frame fallback ignores this border
 # Spot not in view for HUNT_AFTER measured frames: probe tilt around the aim (laser OFF while moving).
 # Rig 2026-12-15 02:56: right pose, aim tilt 384 put the spot out of view (student: "up/down is the problem").
 HUNT_AFTER = 2
+# Stuck tilt (rig 2026-12-15 03:16: tilt 386 -> 467 commanded, spot stayed at v=81):
+# commanded tilt moved >= STUCK_TICKS but the spot moved < STUCK_PX -> do not learn, re-approach.
+STUCK_TICKS, STUCK_PX = 12, 3.0
+STUCK_FAR_TICKS, STUCK_BELOW_TICKS = 40, 30   # agent assumption
 SPOT_LEARN_RATIO = 2.5   # agent assumption: spots this close to the ball are at its depth
 # TRAIN: probe aims around each ball placement, as pixel offsets in ball radii (du, dv),
 # turned into ticks through the current pointer so the spread suits any distance.
@@ -161,19 +165,31 @@ class Learner:
     samples are saved so later runs start from what earlier runs learned.
     """
 
+    OWN_ENOUGH = 6  # seeds (borrowed from another pose) are dropped once the pose has this many own samples
+
     def __init__(self, base, r0, path=None, seed=()):
         self.base, self.r0, self.path = base, r0, path
-        samples = list(seed)  # used only until this pose has its own learned file
+        self.seeds, self.own = [tuple(x) for x in seed], []
         if path is not None and Path(path).exists():
-            samples = json.loads(Path(path).read_text(encoding="utf-8")).get("samples", [])
-        self.pointer = fit_depth_pointer(base, r0, samples)
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            samples = [tuple(x) for x in data.get("samples", [])]
+            n = int(data.get("seed_n", 0))
+            self.seeds, self.own = samples[:n], samples[n:]
+        self.pointer = fit_depth_pointer(base, r0, self._fit_samples())
         self.added = 0
 
+    def _fit_samples(self):
+        if len(self.own) >= self.OWN_ENOUGH:
+            self.seeds = []  # Rig 03:16: seeded center samples raised the right pose's LOO error 8.0 -> 11.1 ticks
+        return self.seeds + self.own
+
     def add(self, sample):
-        self.pointer = fit_depth_pointer(self.base, self.r0, list(self.pointer.samples) + [tuple(sample)])
+        self.own.append(tuple(sample))
+        self.pointer = fit_depth_pointer(self.base, self.r0, self._fit_samples())
         self.added += 1
         if self.path is not None:
-            Path(self.path).write_text(json.dumps({**self.pointer.to_json(), "samples": [list(x) for x in self.pointer.samples]},
+            Path(self.path).write_text(json.dumps({**self.pointer.to_json(), "seed_n": len(self.seeds),
+                                                   "samples": [list(x) for x in self.seeds + self.own]},
                                                   indent=1) + "\n", encoding="utf-8")
         return self.pointer
 
@@ -226,11 +242,22 @@ class Runner:
         self.view = view    # LiveView (laptop screen), optional
         self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
         self._probe, self._probe_miss = None, 0
+        self._last_obs = None   # (role, pan, tilt, spot_v) of the last observed spot
+        self._stuck = 0         # consecutive stuck detections for this target
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
         self.tick = 0
         self.start = clock()
+
+    def _approach(self):
+        """Approach for the next laser move; after a stuck tilt, come from farther / the other side."""
+        approach = dict(self.approach or {})
+        if self._stuck == 1:
+            approach["laser_tilt"] = STUCK_FAR_TICKS        # from farther above, with more travel
+        elif self._stuck >= 2:
+            approach["laser_tilt"] = -STUCK_BELOW_TICKS     # from below: final motion upward
+        return approach or None
 
     def clamp_aim(self, aim, margin):
         """Clamp an aim inside the laser limits if it is at most `margin` ticks outside."""
@@ -273,11 +300,27 @@ class Runner:
             if aim is not None:
                 self.interlock.update(False, False, False)  # OFF before any motion
                 self.interlock.new_target()
-                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self.approach)
+                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self._approach())
                 self.off_ref = None
                 self.machine.arrived(self.clock())
                 self._miss = 0
                 return f"hunt{index}(tilt{HUNT_TILT[index - 1]:+d})"
+        return ""
+
+    def _stuck_check(self, cmd, spot):
+        """Flag a tilt that was commanded to move but whose spot did not follow."""
+        aim = self.machine.aim
+        if spot is None or aim is None or cmd.phase != POINT:
+            return ""
+        last, self._last_obs = self._last_obs, (cmd.role, aim[0], aim[1], spot[1])
+        if last is None or last[0] != cmd.role or (last[1], last[2]) == (aim[0], aim[1]):
+            if last is not None and (last[1], last[2]) == (aim[0], aim[1]):
+                self._last_obs = last  # same aim, later frame: keep the first observation
+            return ""
+        if abs(aim[1] - last[2]) >= STUCK_TICKS and abs(spot[1] - last[3]) < STUCK_PX and abs(aim[0] - last[1]) < 4:
+            self._stuck += 1
+            return f"stuck_tilt{self._stuck}"
+        self._stuck = 0
         return ""
 
     def _learn(self, cmd, spot):
@@ -332,7 +375,7 @@ class Runner:
             if aim is not None:
                 self.interlock.update(False, False, False)  # OFF before any motion
                 self.interlock.new_target()
-                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self.approach)
+                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self._approach())
                 self.off_ref = None
                 self.machine.arrived(self.clock())
                 self._probe_miss = 0
@@ -386,7 +429,7 @@ class Runner:
             if cmd.go_home:
                 self.rig.home(LASER_AXES)
             else:
-                self.rig.move(dict(zip(LASER_AXES, cmd.move_to)), approach=self.approach)
+                self.rig.move(dict(zip(LASER_AXES, cmd.move_to)), approach=self._approach())
             self.off_ref = None
             self.machine.arrived(self.clock())
         on, reason = self.interlock.update(
@@ -407,7 +450,11 @@ class Runner:
         if cmd.event and "confirmed" in cmd.event:
             self._hunt, self._miss, self._spot_seen = None, 0, False
             self._probe, self._probe_miss = None, 0
-        learned = self._learn(cmd, spot)
+            self._last_obs, self._stuck = None, 0
+        stuck = self._stuck_check(cmd, spot)
+        learned = "" if stuck else self._learn(cmd, spot)
+        if stuck:
+            cmd.event = (cmd.event + " " if cmd.event else "") + stuck
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
         current = dict(self.rig.current)
@@ -419,8 +466,8 @@ class Runner:
         if refined is not None:
             self.interlock.update(False, False, False)  # OFF before any motion
             self.interlock.new_target()  # each ON stretch between corrections gets its own 5 s budget
-            approach = self.approach
-            if approach and self.machine.refines >= 3:  # binding tilt: approach from farther away
+            approach = self._approach()
+            if approach and self.machine.refines >= 3 and not self._stuck:  # binding tilt: approach from farther away
                 approach = {axis: 2.5 * ticks for axis, ticks in approach.items()}
             self.rig.move(dict(zip(LASER_AXES, refined)), approach=approach)
             self.off_ref = None

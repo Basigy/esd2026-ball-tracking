@@ -5,6 +5,7 @@ bias the measured error must be small; with a bias of 0.8 r the same pipeline
 must report misses (positive control). Logs must pass check_demo_log.
 """
 
+import json
 import csv
 import io
 import tempfile
@@ -562,3 +563,53 @@ class LoneBallRoleTest(unittest.TestCase):
         two = TargetTracker()
         two.update([Ball(80, 100, 15, 0.9), Ball(230, 100, 15, 0.9)])
         self.assertEqual(two.update([Ball(150, 20, 15, 0.9)]), {})          # positive control: gate holds
+
+
+class RigLessonsTest(unittest.TestCase):
+    def test_robust_fit_ignores_stuck_tilt_samples(self):
+        from src.sensing.calib import fit_depth_pointer
+
+        pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+        base = fit_affine_pointer(pairs, "sim")
+        good = [(u, v, 10.0, *TRUE(u, v)) for u, v in [(100, 60), (140, 80), (180, 100), (220, 120), (120, 130), (200, 50)]]
+        stuck = [(150, 80, 10.0, TRUE(150, 80)[0], TRUE(150, 80)[1] + d) for d in (20, 40, 60, 80)]
+        clean = fit_depth_pointer(base, 10.0, good + stuck)
+        plain = fit_depth_pointer(base, 10.0, good + stuck, outlier_min_ticks=1e9)  # positive control: no rejection
+        target = TRUE(150, 100)
+        err = lambda p: abs(p.to_ticks(150, 100, 10.0)[1] - target[1])  # noqa: E731
+        self.assertGreater(err(plain), 3.0)
+        self.assertLess(err(clean), 1.0)
+
+    def test_stuck_tilt_is_flagged_not_learned_and_reapproached(self):
+        from types import SimpleNamespace
+        from src.control.demo_run import STUCK_BELOW_TICKS, STUCK_FAR_TICKS
+
+        runner = Runner(detect=None, rig=None, interlock=None, machine=SimpleNamespace(aim=(376, 386)),
+                        limits=LIMITS, writer=None, clock=lambda: 0.0, approach={"laser_pan": 8, "laser_tilt": 12})
+        cmd = SimpleNamespace(phase="point", role="A")
+        self.assertEqual(runner._stuck_check(cmd, (152, 81.0)), "")
+        runner.machine.aim = (376, 407)          # tilt +21 commanded, spot did not move
+        self.assertEqual(runner._stuck_check(cmd, (152, 81.4)), "stuck_tilt1")
+        self.assertEqual(runner._approach()["laser_tilt"], STUCK_FAR_TICKS)
+        runner.machine.aim = (376, 425)
+        self.assertEqual(runner._stuck_check(cmd, (152, 81.6)), "stuck_tilt2")
+        self.assertEqual(runner._approach()["laser_tilt"], -STUCK_BELOW_TICKS)
+        runner.machine.aim = (376, 440)          # positive control: the spot followed -> not stuck
+        self.assertEqual(runner._stuck_check(cmd, (152, 95.0)), "")
+        self.assertEqual(runner._approach()["laser_tilt"], 12)
+
+    def test_seeds_are_dropped_once_the_pose_has_its_own_samples(self):
+        from src.control.demo_run import Learner
+
+        pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+        base = fit_affine_pointer(pairs, "sim")
+        path = Path(tempfile.mkdtemp()) / "learned-right.json"
+        learner = Learner(base, 10.0, path, seed=[(100, 60, 10.0, 400.0, 400.0)] * 3)
+        for i in range(5):
+            learner.add((100 + 20 * i, 80, 10.0, *TRUE(100 + 20 * i, 80)))
+        self.assertEqual(len(learner.seeds), 3)
+        self.assertEqual(json.loads(path.read_text())["seed_n"], 3)
+        learner.add((220, 80, 10.0, *TRUE(220, 80)))
+        self.assertEqual(learner.seeds, [])
+        reloaded = Learner(base, 10.0, path)
+        self.assertEqual((len(reloaded.seeds), len(reloaded.own)), (0, 6))
