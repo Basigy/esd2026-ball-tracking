@@ -163,7 +163,7 @@ class DemoRunTest(unittest.TestCase):
         self.assertGreaterEqual(len(moves), 2)  # premise: the refine move happened
 
     def test_l2_occlusion_turns_laser_off_and_reacquires(self):
-        path, _, _ = simulate(World([(150, 100)]), frames=30, hide=range(10, 14))
+        path, _, _ = simulate(World([(150, 100)]), frames=55, hide=range(10, 14))
         rows = read_rows(path)
         for i in range(10, 14):
             self.assertEqual(rows[i]["laser_on"], "0")
@@ -171,7 +171,7 @@ class DemoRunTest(unittest.TestCase):
         self.assertEqual(result["reacquire_n"], 1)
         after = rows[14:]
         self.assertIn("1", [r["laser_on"] for r in after])
-        # accumulated ON budget (5 s, OFF gap < 3 s cooldown) then forces OFF
+        # accumulated ON budget (LASER_MAX_ON_S, OFF gap < 3 s cooldown) then forces OFF
         self.assertIn("max_on", [r["laser_reason"] for r in after])
 
     def test_l3_points_a_then_b(self):

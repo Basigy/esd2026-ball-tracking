@@ -40,7 +40,7 @@ PROBE_BACKOFF_TICKS = 10
 
 # Laser (GPIO17 direct drive, current unmeasured): software mitigation.
 LASER_GPIO_BCM = 17
-LASER_MAX_ON_S = 5.0
+LASER_MAX_ON_S = 10.0  # student 2026-12-15 03:04: 5 -> 10 s for the demo hold; GPIO17 current still to be measured
 LASER_COOLDOWN_S = 3.0
 LASER_STALE_FRAME_S = 0.8  # watchdog: no fresh confirming frame -> OFF
 THROTTLE_CHECK_INTERVAL_S = 1.0
