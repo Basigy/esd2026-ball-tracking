@@ -10,20 +10,19 @@
 - Pi 작업 폴더는 `~/esd-demo-1215` (기존 `~/esd-pi3-check`는 유지하고 venv만 빌려 씀). Mac → Pi는 `tools/sync_to_pi.sh` (커밋된 HEAD만, Pi의 실측 config는 보존), Pi → Mac은 `tools/pull_from_pi.sh`.
 - 코드: `src/control/` (targets · demo_machine · demo_run), `hw/` (limits · pca9685 · laser), `tools/` (axis_limit_probe · calib_capture · make_baseline_pointer · check_demo_log · score_demo_runs · pi_check). Mac `.venv`와 Pi (`c6de360` 동기화) 에서 시험 93개 모두 OK.
 - Pi 점검 결과: 모듈·모델 sha256·카메라 imx708 정상. `get_throttled=0x50000` (부팅 후 저전압 이력 있음, 현재 0).
+- 명중 = 레이저 점이 YOLO 공 중심에서 0.5 × 공 반지름 이내. 게이트 = 명중률 ≥ 0.8, 미관측 ≤ 0.2, n ≥ 3 — 학생 승인 (22:44 기록, [metrics](docs/metrics.md)).
 - 사전등재: [공통](logs/experiments/2026-12-15-common-conditions.md) · L1~L4 파일 (`logs/experiments/2026-12-15-L*.md`).
 
 ## 미결 (결정할 사람)
 
-- 명중 기준 0.5 r, 확인 허용 0.25 r, 게이트 기준 (명중률 ≥ 0.8, 미관측 ≤ 0.2) 은 **에이전트 가정**임 — 학생이 L1 전에 승인하거나 수정함.
 - GPIO17 레이저 전류 미측정 — 학생이 측정함 (> 16 mA면 직결 중단).
 - 카메라 틸트 정면이 205틱 밖이면 외곽 상수를 바꿔야 함 — 학생 승인 대상 (AGENTS §3-2).
-- 커밋 trailer 사용을 AGENTS §9에 기록하는 일 (`rules:` 커밋) — 학생 확인 후 에이전트가 함.
 - 탐색 모드 (카메라 waypoint) 는 L1 게이트 통과 후에만 착수함. 아직 미구현임.
 
 ## 다음 작업 시퀀스
 
 1. 에이전트: `git pull` 후 `bash tools/sync_to_pi.sh` → `ssh labpi 'cd ~/esd-demo-1215 && bash tools/pi_check.sh'`로 최신 리비전을 확인함.
-2. 학생: 명중 기준 승인 → 실행 절차 1장 (멀티미터 전류) → 2장 (4축 `axis_limit_probe`, 팬/틸트 대응 확인) → 3장 (`calib_capture --pose center`, `make_baseline_pointer`).
+2. 학생: 실행 절차 1장 (멀티미터 전류) → 2장 (4축 `axis_limit_probe`, 팬/틸트 대응 확인) → 3장 (`calib_capture --pose center`, `make_baseline_pointer`).
 3. 에이전트: `tools/pull_from_pi.sh`로 한계·포인터·로그를 가져와 커밋함 (`hw:` / `exp:`). 보정 잔차를 보고함.
 4. 학생: L1 baseline 3회 + 보정 3회 → 에이전트가 `check_demo_log`·`score_demo_runs`로 표와 판정을 보고함 (11:30 게이트).
 5. 같은 방식으로 L2 (12:30) → L3 (13:30, 기능 동결) → 14:00 리허설. L4는 여유가 있을 때만 함.
