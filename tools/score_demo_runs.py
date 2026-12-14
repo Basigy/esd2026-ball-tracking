@@ -2,8 +2,9 @@
 """Score demo_run logs: per-run table and mean +- sd across runs (n >= 3).
 
 Hit = an ON frame (measured after the OFF reference) whose laser spot lies
-within --hit-ratio x ball radius of the YOLO ball center. --hit-ratio 0.5 is
-an assumption until the student approves it (logs/experiments pre-registration).
+within --hit-ratio x ball radius of the YOLO ball center (0.5, approved by the
+student 2026-12-14 22:44). first_shot_err_ratio = one-shot pointer aim (baseline);
+final_hit_rate = ON frames after the last spot-based correction.
 Unobserved = measured ON frame with no unique spot found; it is NOT a hit and
 is reported separately. Only logs that pass tools/check_demo_log.py are scored.
 """
@@ -25,6 +26,12 @@ def score(path, hit_ratio):
     found = [r for r in measured if r.get("spot_found") == "1"]
     ratios = [float(r["err_ratio"]) for r in found if r["err_ratio"]]
     hits = sum(ratio <= hit_ratio for ratio in ratios)
+    # shot 0 = one-shot pointer aim (baseline); the last shot = after spot corrections
+    shots = [int(r.get("shot") or 0) for r in measured]
+    last = max(shots) if shots else 0
+    first = next((float(r["err_ratio"]) for r in found if int(r.get("shot") or 0) == 0 and r["err_ratio"]), float("nan"))
+    final = [r for r in measured if int(r.get("shot") or 0) == last]
+    final_hits = sum(r.get("spot_found") == "1" and r["err_ratio"] and float(r["err_ratio"]) <= hit_ratio for r in final)
     t = [float(r["t"]) for r in rows]
     reacq, lost_at = [], None
     for r in rows:
@@ -44,6 +51,9 @@ def score(path, hit_ratio):
         "hits": hits,
         "hit_rate": hits / len(measured) if measured else float("nan"),
         "err_ratio_mean": statistics.mean(ratios) if ratios else float("nan"),
+        "first_shot_err_ratio": first,
+        "refines": last,
+        "final_hit_rate": final_hits / len(final) if final else float("nan"),
         "reacquire_s": statistics.mean(reacq) if reacq else float("nan"),
         "reacquire_n": len(reacq),
     }
@@ -78,9 +88,9 @@ def main(argv=None):
     for r in results:
         print("| " + " | ".join(f"{v:.3f}" if isinstance(v, float) else str(v) for k, v in r.items()) + " |")
     print()
-    for key in ("hit_rate", "err_ratio_mean", "reacquire_s", "fps", "proc_ms"):
+    for key in ("hit_rate", "first_shot_err_ratio", "final_hit_rate", "err_ratio_mean", "reacquire_s", "fps", "proc_ms"):
         print(f"{key}: {mean_sd([r[key] for r in results])}")
-    print(f"hit criterion: err <= {args.hit_ratio} x radius (assumption unless approved)")
+    print(f"hit criterion: err <= {args.hit_ratio} x radius (0.5 approved by the student 2026-12-14 22:44)")
     if len(results) < 3:
         print("NOTE n < 3: exploratory only, not a reportable result (AGENTS.md 4-2)")
     return 0
