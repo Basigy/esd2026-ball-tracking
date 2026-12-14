@@ -3,7 +3,7 @@
     python -m tools.calib_capture --pose center            # real, beside the rig
     python -m tools.calib_capture --pose center --dry-run  # fake bus + fake laser (camera still real)
 
-Set up first: camera tower at its home (fixed pose), a matte backboard at the
+Set up first: camera tower is driven to and held at its home pose, a matte backboard at the
 ball distance, nobody in the beam path. The laser tower visits home and four
 corners (+-span ticks, clamped to measured limits). At each point: laser OFF,
 move, settle, OFF frame, laser ON (interlock: armed + budget + throttle),
@@ -29,6 +29,7 @@ from hw.pca9685 import PCA9685, ServoRig, open_bus
 from src.sensing.calib import CalibrationError, fit_affine_pointer
 
 LASER_AXES = ("laser_pan", "laser_tilt")
+HEAD_AXES = ("head_pan", "head_tilt")
 CORNERS = ((0, 0), (-1, -1), (1, -1), (-1, 1), (1, 1))
 
 
@@ -84,6 +85,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     try:
         limits = load_axis_limits(args.limits, axes=LASER_AXES)
+        # The camera must hold the same home pose that demo_run uses, or the
+        # pixel->tick map is fitted for a different (sagging) view.
+        head = load_axis_limits(args.limits, axes=HEAD_AXES)
     except LimitError as exc:
         sys.exit(f"Refusing to start: {exc}")
 
@@ -93,7 +97,7 @@ def main(argv=None):
     out = Path("logs/raw") / f"calib-{args.pose}-{stamp}{'-dry' if args.dry_run else ''}"
     out.mkdir(parents=True)
     pca = PCA9685(open_bus(args.dry_run))
-    rig = ServoRig(pca, limits)
+    rig = ServoRig(pca, {**limits, **head})
     laser = open_laser(args.dry_run)
     throttle = (lambda: 0) if args.dry_run else read_throttled
     interlock = LaserInterlock(laser, throttle_reader=throttle)
@@ -121,14 +125,15 @@ def main(argv=None):
         sys.exit("Not armed; nothing moved.")
     try:
         pca.start()
-        rig.home(LASER_AXES)
+        rig.home()  # camera tower and laser tower both to home, camera held there
+        time.sleep(1.0)  # let the camera settle before the first OFF frame
         interlock.arm()
         rows = calibrate(points, rig, interlock, grab, full_frame_spot, save=save)
     finally:
         interlock.close()
         stop.set()
         try:
-            rig.home(LASER_AXES)
+            rig.home()
         finally:
             rig.release()
             if hasattr(laser, "close"):
