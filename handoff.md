@@ -1,29 +1,30 @@
-# Handoff — 두 타워 공 중심 포인팅
+# Handoff — 시연 전날: 파이프라인 완성, 실물 측정 대기
 
-**기록 시각** 2026-12-14 21:24 +0900 · **상태** 학생이 오늘 하드웨어 조작을 중단하고 다음 AI용 전체 인계를 요청함. [상세 인계](docs/next-ai-transfer-2026-12-14.md)를 먼저 읽을 것.
+**기록 시각** 2026-12-14 22:38 +0900 · **시연** 2026-12-15 15:00 (최종 마감) · **회의록** [2026-12-14-2216](docs/meeting-notes/2026-12-14-2216-demo-pipeline.md) · **실행 절차** [demo-runbook](docs/demo-runbook-2026-12-15.md)
 
 ## 확정 (재론 불요)
 
-- 학생의 목표는 분리된 카메라 2축 타워와 레이저 2축 타워로 테니스공을 찾고 공 가운데를 가리킨 뒤, 공 두 개 A→B를 순차 표시하는 시연임. 카메라·레이저 타워의 각 하판을 목재에 따로 고정하는 배치임. [시연·구조](docs/two-tower-two-ball-demo-2026-12-14.md)
-- Pi 3, IMX708 계열 카메라, PCA9685 주소 `0x40`, 4개 서보, T-Cobbler·MB102 전원 모듈, KY-008 형태 레이저 PCB를 사용함. 학생은 네 서보 개별 움직임과 CH0+CH2의 짧은 동시 움직임을 보고함. [실험](logs/experiments/2026-12-14-four-servo-individual-check.md)
-- 학생은 레이저 `S`→3V3·`−`→GND 점등, 가운데 핀→3V3 미점등을 보고함. `S`→GPIO17(BCM17, 물리 11번)·`−`→GND에서 100ms 펄스를 반복하자 빛이 보였다고 보고함. 첫 한 번에는 점을 못 봤음. [실행 코드](tools/laser_gpio17_bench.py) · [절차](docs/gpio17-laser-first-pulse-2026-12-14.md)
-- YOLO26n NCNN 320·confidence 0.25가 Pi 카메라에서 동작함. 최신 프레임만 처리하며 약 3fps 수준. `stream_observe.py`는 검출 상자 중 최고점 하나만 반환함. 2공 동시 인식, 레이저 자동 출력, 실제 중심 명중은 아직 구현·검증되지 않음.
-- Mac GitHub `main`과 Pi `~/esd-pi3-check`의 파일이 동일하다고 가정하지 않음. Mac의 최신 GPIO ZIP은 `~/Downloads/esd-gpio17-first-pulse-20261214.zip`임. 개인 사진·영상은 Git에 넣지 않음.
-- **실물 채널 정정**: 학생 확인상 카메라 타워는 `CH2·CH3`, 레이저 타워는 `CH0·CH1`임. 이전 문서와 그림의 반대 매핑은 설계 가정이었음. 쌍 내부 팬·틸트 대응은 미확정임.
-- 전원 연결 뒤 네 축의 개별 `297·317·307`, `287·328·307` 틱 시험에서 학생은 모두 움직이고 걸림·떨림·Pi 재부팅이 없다고 보고함. 하지만 `307`에서 카메라는 정면 대신 바닥·Pi를 봄. CH3을 `266·287·307·328·348`에 유지한 사진 모두에서 정면 구도가 나오지 않았고 틱을 줄일수록 시야가 올라감. 더 넓은 시험은 중단함. 마지막으로 네 채널에 307틱을 순서대로 보내고 PWM을 OFF로 둠. GPIO17도 OFF 상태임. [현장 기록](logs/experiments/2026-12-14-servo-channel-and-neutral.md)
+- 카메라 타워 (CH2·CH3) 는 home에 고정하고, 레이저 타워 (CH0·CH1) 가 추적함. ROS와 카메라 PID는 하지 않음. 검출기는 YOLO26n NCNN (`configs/pi3-first.json`) — 학생 결정.
+- 레이저 운용: 이동 중 OFF → 도착 후 0.3 s에 OFF 기준 프레임 → ON → 상실 시 즉시 OFF. 명중은 OFF/ON 차분으로 찾은 레이저 점과 YOLO 공 중심의 거리로 판정함.
+- 한계: 외곽 상수 (205–410틱, 램프 5틱/20 ms, 레이저 ON 5 s·쿨다운 3 s, throttle 현재 비트 0xF) 는 `hw/limits.py`에 둠. 축별 실측값은 `configs/axis-limits.json`에 둠 (지금은 전부 null이라 구동 거부) — 학생 승인.
+- Pi 작업 폴더는 `~/esd-demo-1215` (기존 `~/esd-pi3-check`는 유지하고 venv만 빌려 씀). Mac → Pi는 `tools/sync_to_pi.sh` (커밋된 HEAD만, Pi의 실측 config는 보존), Pi → Mac은 `tools/pull_from_pi.sh`.
+- 코드: `src/control/` (targets · demo_machine · demo_run), `hw/` (limits · pca9685 · laser), `tools/` (axis_limit_probe · calib_capture · make_baseline_pointer · check_demo_log · score_demo_runs · pi_check). Mac `.venv`와 Pi에서 시험 각 93개 / 92개 OK (Pi는 `c10e790` 이전 리비전 기준).
+- Pi 점검 결과: 모듈·모델 sha256·카메라 imx708 정상. `get_throttled=0x50000` (부팅 후 저전압 이력 있음, 현재 0).
+- 사전등재: [공통](logs/experiments/2026-12-15-common-conditions.md) · L1~L4 파일 (`logs/experiments/2026-12-15-L*.md`).
 
 ## 미결 (결정할 사람)
 
-- GPIO17의 실제 레이저 전류는 미측정임. 3.3V에서 보인 것만으로 Pi 핀당 16mA 이하를 입증하지 못함. 장시간 ON·자동 ON의 전기적 위험은 남음. 학생이 현장 시험을 결정하고 AI는 조건·위험을 명확히 기록함.
-- 각 쌍 내부 팬·틸트 대응, 안전 끝점·물리적 중심·부하 중 전압은 실측 전임. `hw/limits.py`는 미설정임. 카메라 CH3의 기구 중심을 전원 OFF에서 다시 맞출지는 다음 세션에 학생이 결정함.
-- 카메라 좌표→레이저 포인팅은 두 타워 사이 시차 때문에 실물 광점 관측으로 보정해야 함. `src/sensing/calib.py`·`spot.py`는 계산만 구현됨. [상세 인계](docs/next-ai-transfer-2026-12-14.md)
+- 명중 기준 0.5 r, 확인 허용 0.25 r, 게이트 기준 (명중률 ≥ 0.8, 미관측 ≤ 0.2) 은 **에이전트 가정**임 — 학생이 L1 전에 승인하거나 수정함.
+- GPIO17 레이저 전류 미측정 — 학생이 측정함 (> 16 mA면 직결 중단).
+- 카메라 틸트 정면이 205틱 밖이면 외곽 상수를 바꿔야 함 — 학생 승인 대상 (AGENTS §3-2).
+- 커밋 trailer 사용을 AGENTS §9에 기록하는 일 (`rules:` 커밋) — 학생 확인 후 에이전트가 함.
+- 탐색 모드 (카메라 waypoint) 는 L1 게이트 통과 후에만 착수함. 아직 미구현임.
 
 ## 다음 작업 시퀀스
 
-1. 오늘 하드웨어 작업은 중단됨. 재개 시 카메라 CH3이 전기적 중간값에서 정면을 보도록 기구 중심을 검토하고, 카메라 `CH2·CH3`의 실제 축 방향과 안전 구간을 확인함. `307`틱을 물리적 정면으로 가정하지 않음.
-2. 카메라 구도를 고정하고 공 1개·고정 거리·무광 차광판에서 레이저 OFF/ON 광점 사진을 얻음. 레이저 `CH0·CH1`에 작은 ±PWM 차이를 주고 광점 좌표의 변화를 관측해 2×2 반응 행렬을 계산함. 측정 없이 픽셀→각도를 가정하지 않음.
-3. 한 공 중심의 광점 오차를 검증한 다음 기본 OFF·사람 arm·신선한 검출·조준 범위·정지 시 OFF를 갖춘 자동 연결을 구현함. 이후 두 공 동시 검출과 A→B 선택을 추가함.
-
-## 기록
-
-- [다음 AI에 붙여 넣을 메시지와 채점표](docs/next-ai-prompt.md) · [상세 인계](docs/next-ai-transfer-2026-12-14.md) · [오늘 서보 관찰](logs/experiments/2026-12-14-servo-channel-and-neutral.md) · [레이저 GPIO 실험](docs/gpio17-laser-first-pulse-2026-12-14.md)
+1. 에이전트: `git pull` 후 `bash tools/sync_to_pi.sh` → `ssh labpi 'cd ~/esd-demo-1215 && bash tools/pi_check.sh'`로 최신 리비전을 확인함.
+2. 학생: 명중 기준 승인 → 실행 절차 1장 (멀티미터 전류) → 2장 (4축 `axis_limit_probe`, 팬/틸트 대응 확인) → 3장 (`calib_capture --pose center`, `make_baseline_pointer`).
+3. 에이전트: `tools/pull_from_pi.sh`로 한계·포인터·로그를 가져와 커밋함 (`hw:` / `exp:`). 보정 잔차를 보고함.
+4. 학생: L1 baseline 3회 + 보정 3회 → 에이전트가 `check_demo_log`·`score_demo_runs`로 표와 판정을 보고함 (11:30 게이트).
+5. 같은 방식으로 L2 (12:30) → L3 (13:30, 기능 동결) → 14:00 리허설. L4는 여유가 있을 때만 함.
+6. 결과 보고가 승인되면 사전등재 2·3절, 회의록, ai-usage, retrospective 학생 성찰란 안내를 갱신함.
