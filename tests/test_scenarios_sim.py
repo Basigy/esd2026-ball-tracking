@@ -1,0 +1,294 @@
+"""Demo scenarios (student 2026-12-15 03:3x) end to end in a rig-like simulated world.
+
+The world models what made the real laser miss on 2026-12-15:
+  * parallax: the laser ticks for a pixel depend on the ball distance (radius r);
+  * a binding laser tilt: it moves only TILT_GAIN of the commanded change and
+    ignores changes under TILT_DEADBAND ticks;
+  * the red spot is invisible while it sits on the yellow ball (< 0.5 r);
+  * a camera tower that turns (search poses) with the real tick numbers.
+The system only knows a pointer calibrated at one depth at the center pose, like
+tools.auto_aim. Each scenario is judged by the TRUE laser error from the world
+(not by what the camera saw), so a hidden spot cannot pass as a hit.
+"""
+
+import csv
+import io
+import math
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from hw.laser import FakeLaser, LaserInterlock
+from hw.limits import load_axis_limits
+from hw.pca9685 import PCA9685, FakeBus, ServoRig
+from src.control.demo_machine import DemoMachine, MachineConfig
+from src.control.demo_run import FIELDS, LASER_AXES, Learner, Pose, Runner, Search, derive_pose_pointer
+from src.sensing.calib import AffinePointer, fit_affine_pointer
+from tools.check_demo_log import check
+
+LIMITS = load_axis_limits(Path(__file__).parent.parent / "configs" / "axis-limits.json")
+HEAD = {"center": 462, "left": 532, "right": 392}
+KH = 1.8                    # image px per camera pan tick (+ = left turn -> scene moves right)
+PAN0, TILT0 = 384.0, 380.0  # laser ticks that hit (160, 90) at radius R0
+KP, KT = 0.55, 0.6          # laser ticks per px (pan: + = left, tilt: + = down)
+PAR_P, PAR_T = 0.8, 1.0     # parallax ticks per px of radius
+R0 = 15.0
+TILT_GAIN, TILT_DEADBAND = 0.75, 2.0
+FRAME_S = 0.43              # Pi 3 frame period (2.3 fps)
+
+
+def true_ticks(U, V, r):
+    """Laser ticks that put the spot on center-camera pixel (U, V) at the depth of radius r."""
+    return PAN0 - KP * (U - 160) + PAR_P * (r - R0), TILT0 + KT * (V - 90) + PAR_T * (r - R0)
+
+
+class RigWorld:
+    def __init__(self, balls):
+        self.balls = [list(b) for b in balls]   # [U, V, r] in center-camera pixels
+        self.hidden = False
+        self.actual_tilt = None
+        self._tilt_cmd = None
+
+    def head_shift(self, rig):
+        return (rig.current.get("head_pan", HEAD["center"]) - HEAD["center"]) * KH
+
+    def visible_balls(self, rig):
+        if self.hidden:
+            return []
+        shift = self.head_shift(rig)
+        return [(U + shift, V, r) for U, V, r in self.balls if -r < U + shift < 320 + r]
+
+    def tilt(self, rig):
+        cmd = rig.current["laser_tilt"]
+        if self.actual_tilt is None:
+            self.actual_tilt, self._tilt_cmd = float(cmd), float(cmd)
+        elif abs(cmd - self._tilt_cmd) >= TILT_DEADBAND:
+            self.actual_tilt += TILT_GAIN * (cmd - self._tilt_cmd)
+            self._tilt_cmd = float(cmd)
+        return self.actual_tilt
+
+    def spot(self, rig, ball):
+        """Spot pixel in the current camera view, the laser hitting at the depth of `ball`."""
+        U, V, r = ball
+        pan, tilt = rig.current["laser_pan"], self.tilt(rig)
+        su = 160 - (pan - PAN0 - PAR_P * (r - R0)) / KP + self.head_shift(rig)
+        sv = 90 + (tilt - TILT0 - PAR_T * (r - R0)) / KT
+        return su, sv
+
+    def true_error(self, rig, index):
+        """Distance (in radii) between the laser's hit point and ball `index`, from the world."""
+        U, V, r = self.balls[index]
+        su, sv = self.spot(rig, (U, V, r))
+        return math.hypot(su - (U + self.head_shift(rig)), sv - V) / r
+
+    def frame(self, rig, laser_on):
+        img = np.full((180, 320, 3), 40, np.uint8)
+        yy, xx = np.ogrid[:180, :320]
+        seen = self.visible_balls(rig)
+        for u, v, r in seen:
+            img[(xx - u) ** 2 + (yy - v) ** 2 <= r * r] = (60, 200, 200)
+        if laser_on and self.balls:
+            pan, tilt = rig.current["laser_pan"], rig.current["laser_tilt"]
+            near = min(self.balls, key=lambda b: math.hypot(true_ticks(*b)[0] - pan, true_ticks(*b)[1] - tilt))
+            su, sv = self.spot(rig, near)
+            on_ball = any(math.hypot(su - u, sv - v) < 0.5 * r for u, v, r in seen)
+            if not on_ball and 1 <= su < 319 and 1 <= sv < 179:
+                img[int(sv) - 1:int(sv) + 2, int(su) - 1:int(su) + 2] = (40, 40, 255)
+        return img
+
+    def detect(self, rig):
+        return [[u - r, v - r, u + r, v + r, 0.9] for u, v, r in self.visible_balls(rig)]
+
+
+def center_pointer():
+    """auto_aim at the center pose with the ball at radius R0 (spots on the floor near the ball)."""
+    pairs = [(u, v, *true_ticks(u, v, R0)) for u, v in [(160, 90), (90, 50), (230, 50), (90, 130), (230, 130)]]
+    return fit_affine_pointer(pairs, "center")
+
+
+class Session:
+    """One rig session; several runs share the learners (configs/learned-*.json) like on the Pi."""
+
+    def __init__(self, learn=True):
+        base = center_pointer()
+        self.learners = {"center": Learner(base, R0) if learn else None}
+        self.base = base
+
+    def poses(self, names):
+        first = Pose("center", {"head_pan": HEAD["center"], "head_tilt": 160}, self.base, None,
+                     self.learners["center"])
+        if first.learner:
+            first.pointer = first.learner.pointer
+        out = [first]
+        for name in names[1:]:
+            data = derive_pose_pointer(first, name, HEAD[name])
+            base = AffinePointer.from_json(data)
+            if name not in self.learners and self.learners["center"] is not None:
+                d = data["pan"][2] - self.base.pan[2]
+                seed = [(u, v, r, p + d, t) for u, v, r, p, t in self.learners["center"].pointer.samples]
+                self.learners[name] = Learner(base, R0, None, seed)
+            learner = self.learners.get(name)
+            out.append(Pose(name, data["head"], learner.pointer if learner else base, None, learner))
+        return out
+
+    def run(self, balls, sequence=("A",), seconds=30.0, hide=None, search=(), train=False, dwell=6.0,
+            roll=None, refine_max=8):
+        world = RigWorld(balls)
+        clock = [0.0]
+        now = lambda: clock[0]  # noqa: E731
+        laser = FakeLaser()
+        interlock = LaserInterlock(laser, clock=now, throttle_reader=lambda: 0)
+        interlock.arm()
+        rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
+        rig.home()
+        names = ["center", *search] if search else ["center"]
+        poses = self.poses(names)
+        rig.move(dict(poses[0].head))
+        machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell, refine_max=refine_max, train=train),
+                              poses[0].pointer, lambda a: False)
+        stream = io.StringIO()
+        writer = csv.DictWriter(stream, FIELDS)
+        writer.writeheader()
+        runner = Runner(detect=lambda img: world.detect(rig), rig=rig, interlock=interlock, machine=machine,
+                        limits=LIMITS, writer=writer, clock=now, log=lambda m: None,
+                        search=Search(poses, look_s=1.5, settle_s=0.6) if search else None,
+                        learner=poses[0].learner, train=train)
+        machine.in_workspace = runner.in_workspace
+        machine.clamp = runner.clamp_aim
+        trace = []   # (t, phase, role, laser_on, true error of the role's ball)
+        while clock[0] < seconds and machine.phase != "done":
+            clock[0] += FRAME_S
+            world.hidden = bool(hide and hide[0] <= clock[0] < hide[1])
+            if roll:
+                world.balls[0][0] += roll * FRAME_S
+            runner.process(world.frame(rig, laser.is_on), clock[0])
+            interlock.watchdog()
+            role = machine.role
+            index = runner_index(runner, world, rig, role, sequence)
+            err = world.true_error(rig, index) if index is not None else None
+            trace.append((clock[0], machine.phase, role, laser.is_on, err))
+        path = Path(tempfile.mkdtemp()) / "demo.csv"
+        path.write_text(stream.getvalue(), encoding="utf-8")
+        return path, trace, machine, list(csv.DictReader(io.StringIO(stream.getvalue())))
+
+
+def runner_index(runner, world, rig, role, sequence):
+    """Which world ball the current role is (nearest to the machine's aimed ball)."""
+    ball = runner.machine.aimed_ball
+    if ball is None:
+        return None
+    shift = world.head_shift(rig)
+    return min(range(len(world.balls)), key=lambda i: math.hypot(world.balls[i][0] + shift - ball.u,
+                                                                 world.balls[i][1] - ball.v))
+
+
+def hit_windows(trace, tol=0.3):
+    """Per role: the first time the laser was ON with a true error <= tol, and the hold after it."""
+    out = {}
+    for t, phase, role, on, err in trace:
+        if on and err is not None and phase == "point":
+            entry = out.setdefault(role, {"first_on": t, "hit_at": None, "on_frames": 0, "on_hits": 0})
+            entry["on_frames"] += 1
+            if err <= tol:
+                entry["on_hits"] += 1
+                if entry["hit_at"] is None:
+                    entry["hit_at"] = t
+    return out
+
+
+class ScenarioTest(unittest.TestCase):
+    def assert_hit(self, trace, role="A", within_s=6.0, hold=0.7):
+        # hit = true error <= 0.5 r (criterion approved by the student 2026-12-14 22:44)
+        w = hit_windows(trace, tol=0.5)[role]
+        self.assertIsNotNone(w["hit_at"], f"{role}: never within 0.5 r")
+        self.assertLessEqual(w["hit_at"] - w["first_on"], within_s, f"{role}: slow to hit")
+        self.assertGreaterEqual(w["on_hits"] / w["on_frames"], hold, f"{role}: did not hold the hit")
+
+    def test_1_l1_l2_position_1(self):
+        s = Session()
+        path, trace, _, rows = s.run([(130, 100, 16)], hide=(9.0, 11.0), seconds=22, dwell=8.0)
+        self.assertEqual(check(path)[0], [])
+        before = [x for x in trace if x[0] < 9.0]
+        after = [x for x in trace if x[0] > 11.0]
+        self.assert_hit(before)
+        self.assertTrue(all(not on for t, _, _, on, _ in trace if 9.0 <= t < 11.0))   # occluded -> OFF
+        self.assert_hit(after, within_s=4.0)   # re-acquired and on the ball again
+
+    def test_2_l1_l2_position_2_near_ball(self):
+        s = Session()
+        path, trace, _, _ = s.run([(205, 125, 21)], hide=(9.0, 11.0), seconds=22, dwell=8.0)
+        self.assertEqual(check(path)[0], [])
+        self.assert_hit([x for x in trace if x[0] < 9.0])
+        self.assert_hit([x for x in trace if x[0] > 11.0], within_s=4.0)
+
+    def test_3_off_screen_ball_found_by_camera_search(self):
+        s = Session()
+        path, trace, _, rows = s.run([(-30, 95, 15)], search=("left", "right"), hide=(14.0, 16.0),
+                                     seconds=30, dwell=10.0)
+        self.assertEqual(check(path)[0], [])
+        self.assertIn("search:left", " ".join(r["event"] for r in rows))
+        self.assert_hit([x for x in trace if x[0] < 14.0], within_s=7.0)
+        self.assert_hit([x for x in trace if x[0] > 16.0], within_s=4.0)
+
+    def test_3b_off_screen_beyond_laser_reach_stays_inside_the_limits(self):
+        # the laser tower reaches less far to the right than the camera sees (pan limit 292)
+        s = Session()
+        _, trace, _, rows = s.run([(380, 100, 15)], search=("left", "right"), seconds=12, dwell=6.0)
+        self.assertIn("search:right", " ".join(r["event"] for r in rows))
+        pans = [float(r["pan_tick"]) for r in rows if r["pan_tick"]]
+        self.assertGreaterEqual(min(pans), LIMITS["laser_pan"].min_tick)
+
+    def test_4_l3_two_balls_position_1(self):
+        s = Session()
+        path, trace, machine, _ = s.run([(90, 100, 15), (230, 110, 15)], sequence=("A", "B"), seconds=30, dwell=4.0)
+        self.assertEqual(check(path)[0], [])
+        self.assert_hit(trace, "A")
+        self.assert_hit(trace, "B")
+        self.assertEqual(machine.phase, "done")
+
+    def test_5_l3_two_balls_position_2(self):
+        s = Session()
+        _, trace, machine, _ = s.run([(70, 130, 19), (250, 80, 13)], sequence=("A", "B"), seconds=30, dwell=4.0)
+        self.assert_hit(trace, "A")
+        self.assert_hit(trace, "B")
+        self.assertEqual(machine.phase, "done")
+
+    def test_6_l3_one_in_view_one_outside(self):
+        s = Session()
+        _, trace, machine, rows = s.run([(140, 100, 15), (-30, 95, 15)], sequence=("A", "B"),
+                                        search=("left", "right"), seconds=40, dwell=4.0)
+        self.assertIn("search:left", " ".join(r["event"] for r in rows))
+        self.assert_hit(trace, "A")
+        self.assert_hit(trace, "B", within_s=7.0)
+        self.assertEqual(machine.phase, "done")
+
+    def test_positive_control_without_corrections_the_same_world_misses(self):
+        s = Session(learn=False)
+        _, trace, _, _ = s.run([(70, 130, 19), (250, 80, 13)], sequence=("A", "B"), seconds=30, dwell=4.0,
+                               refine_max=0)
+        with self.assertRaises(AssertionError):
+            self.assert_hit(trace, "B")
+
+    def test_7_bonus_rolling_ball_is_followed(self):
+        world_trace = Session().run([(100, 110, 16)], seconds=22, dwell=30.0, roll=8.0)[1]   # 8 px/s
+        late = [x for x in world_trace if x[0] > 8.0 and x[3]]
+        self.assertTrue(late, "laser not on while rolling")
+        self.assertLess(np.median([x[4] for x in late]), 0.5)
+
+    def test_8_train_then_first_shot_at_new_places(self):
+        trained, plain = Session(), Session(learn=False)
+        trained.run([(120, 90, 14)], train=True, seconds=10, dwell=1.0)
+        trained.run([(200, 120, 20)], train=True, seconds=10, dwell=1.0)
+        trained.run([(160, 70, 12)], train=True, seconds=10, dwell=1.0)
+        firsts = {}
+        for name, session in (("trained", trained), ("plain", plain)):
+            _, trace, _, _ = session.run([(200, 130, 24)], seconds=4, dwell=3.0, refine_max=0)
+            firsts[name] = next(err for _, phase, _, on, err in trace if on and err is not None)   # true error
+        self.assertGreater(firsts["plain"], 0.5)                 # premise: untrained first shot misses
+        self.assertLess(firsts["trained"], 0.5 * firsts["plain"])
+
+
+if __name__ == "__main__":
+    unittest.main()
