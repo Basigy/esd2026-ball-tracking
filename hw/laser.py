@@ -58,6 +58,16 @@ class LaserInterlock:
         with self.lock:
             self.armed = True
 
+    def new_target(self):
+        """Refill the ON budget when the next target starts while the laser is OFF.
+
+        Student decision 2026-12-15 02:3x: the 5 s ON budget is per target, so
+        L3's ball B is not left dark by A's burn. Continuous ON stays <= 5 s.
+        """
+        with self.lock:
+            if not self.on:
+                self.burn_s = 0.0
+
     def disarm(self, reason="disarmed"):
         with self.lock:
             self.armed = False

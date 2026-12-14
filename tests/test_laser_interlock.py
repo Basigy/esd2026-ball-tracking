@@ -133,6 +133,18 @@ class ThrottleTest(unittest.TestCase):
         lock.watchdog()
         self.assertFalse(laser.is_on)
 
+    def test_new_target_refills_budget_only_while_off(self):
+        lock, laser, clock, value = make()
+        lock.arm()
+        lock.update(True, True, True)
+        clock.t += 4.0
+        lock.new_target()  # ON: must not refill
+        lock.update(True, True, True)
+        self.assertGreater(lock.burn_s + (clock.t - lock.on_since), 3.9)
+        lock.update(False, True, True)
+        lock.new_target()
+        self.assertEqual(lock.burn_s, 0.0)
+
     def test_reader_failure_is_a_fault(self):
         clock, laser = Clock(), FakeLaser()
 

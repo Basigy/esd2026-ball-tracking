@@ -171,6 +171,14 @@ class DemoRunTest(unittest.TestCase):
         self.assertEqual(machine.phase, "done")
         self.assertEqual(score(path, 0.5)["hit_rate"], 1.0)
 
+    def test_l3_ball_b_gets_its_own_on_budget(self):
+        # Before 2026-12-15 02:3x: A burned the shared 5 s budget and B went dark (cooldown).
+        path, _, _ = simulate(World([(80, 100), (240, 100)], bias=(8.0, 0.0)), sequence=("A", "B"), frames=60, dwell=4.0)
+        rows = read_rows(path)
+        b_on = [r for r in rows if r["role"] == "B" and r["phase"] == "point"]
+        self.assertTrue(b_on)
+        self.assertNotIn("cooldown", [r["laser_reason"] for r in b_on[:8]])
+
     def test_check_demo_log_catches_corruption(self):
         path, _, _ = simulate(World([(150, 100)]), frames=10)
         rows = path.read_text().splitlines()

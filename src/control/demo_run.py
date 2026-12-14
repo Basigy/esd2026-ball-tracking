@@ -210,6 +210,9 @@ class Runner:
             self.machine.arrived(self.clock())
         on, reason = self.interlock.update(
             cmd.laser_wanted, self.in_workspace(cmd.aim), self.machine.phase == POINT)
+        if cmd.role != getattr(self, "_budget_role", cmd.role) and not on:
+            self.interlock.new_target()  # per-target ON budget, refilled once the laser is OFF
+        self._budget_role = cmd.role
 
         spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
                          and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT)
