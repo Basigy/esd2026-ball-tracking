@@ -1,8 +1,8 @@
 """Short, unloaded CH0+CH2 bench check. Run only beside the powered rig.
 
 This is a two-axis power exploration, not the optical tracking controller.
-The script never enables the laser and always attempts to turn both PWM
-outputs off on exit. It cannot measure servo-rail voltage or current.
+The script never enables the laser and attempts to turn all four PWM outputs
+off on entry and exit. It cannot measure servo-rail voltage or current.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from hw.limits import BENCH_HOLD_SECONDS, BENCH_PULSE_TICKS
 
 ADDRESS = "0x40"
 CHANNELS = (0, 2)
+ALL_CHANNELS = (0, 1, 2, 3)
 
 
 def command(tool: str, *args: object, output: bool = False) -> str:
@@ -55,7 +56,7 @@ def run() -> None:
         raise RuntimeError("/dev/i2c-1 is missing; check Pi I²C setup")
     signal.signal(signal.SIGTERM, stop)
     try:
-        for channel in CHANNELS:
+        for channel in ALL_CHANNELS:
             output_off(channel)
         old_mode = int(command("i2cget", "0x00", output=True), 16)
         awake = old_mode & 0x6F
@@ -69,12 +70,12 @@ def run() -> None:
                 set_ticks(channel, ticks)
             time.sleep(BENCH_HOLD_SECONDS)
     finally:
-        for channel in CHANNELS:
+        for channel in ALL_CHANNELS:
             try:
                 output_off(channel)
             except (OSError, subprocess.CalledProcessError):
                 pass
-    print("CH0+CH2 short bench check finished; both outputs OFF.")
+    print("CH0+CH2 short bench check finished; CH0..CH3 outputs OFF.")
 
 
 def main() -> None:

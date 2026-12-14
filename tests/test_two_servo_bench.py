@@ -22,10 +22,14 @@ class TwoServoBenchTest(unittest.TestCase):
         ):
             two_servo_bench.run()
 
-        self.assertEqual(calls[-2:], [
+        off_writes = [
             ("i2cset", ("0x9", "0x10")),
+            ("i2cset", ("0xd", "0x10")),
             ("i2cset", ("0x11", "0x10")),
-        ])
+            ("i2cset", ("0x15", "0x10")),
+        ]
+        self.assertEqual(calls[:4], off_writes)
+        self.assertEqual(calls[-4:], off_writes)
         self.assertEqual(
             sum(1 for tool, args in calls if tool == "i2cset" and args == ("0x9", "0x10")),
             2,
@@ -54,9 +58,11 @@ class TwoServoBenchTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "simulated"):
                 two_servo_bench.run()
 
-        self.assertEqual(calls[-2:], [
+        self.assertEqual(calls[-4:], [
             ("i2cset", ("0x9", "0x10")),
+            ("i2cset", ("0xd", "0x10")),
             ("i2cset", ("0x11", "0x10")),
+            ("i2cset", ("0x15", "0x10")),
         ])
 
 
