@@ -149,6 +149,11 @@ class ChosenLimitTest(unittest.TestCase):
         self.assertEqual((entry["channel"], entry["min_tick"]), (2, 287))
         self.assertIn("choice", entry["min_source"])
 
+    def test_c_side_follows_position_not_last_key(self):
+        path, _, pca = setup()
+        result = probe(pca, "head_tilt", 3, 160, ["+4", "+2", "-", "c"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(result, ("max_tick", 185))
+
     def test_c_needs_a_direction(self):
         path, _, pca = setup()
         messages = []
