@@ -55,7 +55,7 @@ class World:
         return [[u - self.r, v - self.r, u + self.r, v + self.r, 0.9] for u, v in self.balls] if visible else []
 
 
-def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0):
+def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0, refine_max=2):
     clock = Clock()
     pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
     pointer = fit_affine_pointer(pairs, "sim")
@@ -64,7 +64,7 @@ def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0):
     interlock.arm()
     rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
     rig.home(LASER_AXES)
-    machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell), pointer, lambda a: False)
+    machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell, refine_max=refine_max), pointer, lambda a: False)
     stream = io.StringIO()
     writer = csv.DictWriter(stream, FIELDS)
     writer.writeheader()
@@ -98,12 +98,48 @@ class DemoRunTest(unittest.TestCase):
         self.assertEqual(result["hit_rate"], 1.0)
         self.assertIn("on", laser.states)
 
-    def test_positive_control_biased_laser_is_scored_as_miss(self):
-        path, _, _ = simulate(World([(150, 100)], bias=(8.0, 0.0)))
+    def test_positive_control_biased_laser_is_scored_as_miss_without_refine(self):
+        path, _, _ = simulate(World([(150, 100)], bias=(8.0, 0.0)), refine_max=0)
         result = score(path, 0.5)
         self.assertGreater(result["on_measured"], 3)
         self.assertEqual(result["hit_rate"], 0.0)
         self.assertGreater(result["err_ratio_mean"], 0.6)
+        self.assertEqual(result["refines"], 0)
+
+    def test_refine_corrects_a_biased_one_shot_aim(self):
+        # Rig 2026-12-15 01:18: one-shot aim missed by 0.77 r; the same bias here.
+        path, laser, machine = simulate(World([(150, 100)], bias=(8.0, 0.0)))
+        result = score(path, 0.5)
+        self.assertGreater(result["first_shot_err_ratio"], 0.6)  # premise: the first shot misses
+        self.assertGreaterEqual(result["refines"], 1)
+        self.assertEqual(result["final_hit_rate"], 1.0)
+        rows = read_rows(path)
+        moves = [r for r in rows if "refine" in r["event"]]
+        self.assertTrue(moves)
+        events = [e for _, e in machine.events]
+        self.assertIn("refine1", events)
+
+    def test_refine_never_moves_with_the_laser_on(self):
+        import hw.pca9685 as pmod
+        lasers, moves = [], []
+        original_laser, original_ramp = FakeLaser.__init__, pmod.ServoRig._ramp
+
+        def capture(self_, *a, **k):
+            original_laser(self_, *a, **k)
+            lasers.append(self_)
+
+        def guarded(rig_self, goal):
+            moves.append(goal)
+            if lasers:
+                self.assertFalse(lasers[0].is_on, "laser ON during a servo move")
+            return original_ramp(rig_self, goal)
+
+        FakeLaser.__init__, pmod.ServoRig._ramp = capture, guarded
+        try:
+            simulate(World([(150, 100)], bias=(8.0, 0.0)))
+        finally:
+            FakeLaser.__init__, pmod.ServoRig._ramp = original_laser, original_ramp
+        self.assertGreaterEqual(len(moves), 2)  # premise: the refine move happened
 
     def test_l2_occlusion_turns_laser_off_and_reacquires(self):
         path, _, _ = simulate(World([(150, 100)]), frames=30, hide=range(10, 14))

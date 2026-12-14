@@ -22,6 +22,8 @@ class MachineConfig:
     dwell_s: float = 4.0
     settle_s: float = 0.3
     lost_home_s: float = 10.0
+    refine_max: int = 2               # one-shot aim, then at most this many spot-based corrections
+    refine_tol_ratio: float = 0.3     # assumption: correct when spot error > 30 % of radius (hit = 50 %)
 
 
 @dataclass
@@ -52,6 +54,7 @@ class DemoMachine:
     arrived_at: float | None = None
     lost_at: float | None = None
     events: list = field(default_factory=list)
+    refines: int = 0
 
     @property
     def role(self):
@@ -74,6 +77,26 @@ class DemoMachine:
             self._go(DONE if self.role is None else WAIT, now, "homed")
 
     _sequence_step_done = False
+
+    def refine(self, now, spot, ball):
+        """POINT: the laser spot was measured at `spot` (u, v) while aiming at `ball`.
+
+        If it misses by more than refine_tol_ratio x radius, shift the aim by the
+        pointer's own pixel->tick map applied to the miss (ticks(ball) - ticks(spot))
+        and go back to MOVE (laser OFF). Returns the new aim or None.
+        """
+        if self.phase != POINT or spot is None or ball is None or self.refines >= self.config.refine_max:
+            return None
+        if hypot(spot[0] - ball.u, spot[1] - ball.v) <= self.config.refine_tol_ratio * ball.r:
+            return None
+        want, got = self.pointer.to_ticks(ball.u, ball.v), self.pointer.to_ticks(*spot)
+        aim = (self.aim[0] + want[0] - got[0], self.aim[1] + want[1] - got[1])
+        if not self.in_workspace(aim):
+            return None
+        self.aim, self.aimed_ball = aim, ball
+        self.refines += 1
+        self._go(MOVE, now, f"refine{self.refines}")
+        return aim
 
     def step(self, now, roles, frame_ts):
         """One fresh frame. roles: {role: Ball} visible in this frame."""
@@ -104,7 +127,7 @@ class DemoMachine:
                         self.count = 1
                         cmd.event = "outside_workspace"
                     else:
-                        self.aim, self.aimed_ball = aim, ball
+                        self.aim, self.aimed_ball, self.refines = aim, ball, 0
                         cmd.event = self._go(MOVE, now, "confirmed")
                         cmd.move_to = aim
         elif self.phase == SETTLE:

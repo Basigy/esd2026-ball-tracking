@@ -37,7 +37,7 @@ FIELDS = (
     "t", "tick", "frame_ts", "u_px", "v_px", "r_px", "detected", "n_balls", "role", "phase", "event",
     "aim_pan_tick", "aim_tilt_tick", "pan_tick", "tilt_tick", "head_pan_tick", "head_tilt_tick",
     "laser_on", "laser_reason", "armed", "throttled", "proc_ms",
-    "spot_measured", "spot_found", "spot_u_px", "spot_v_px", "err_px", "err_ratio",
+    "spot_measured", "spot_found", "spot_u_px", "spot_v_px", "err_px", "err_ratio", "shot",
 )
 
 
@@ -167,7 +167,15 @@ class Runner:
         spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         ball = cmd.ball
-        current = self.rig.current
+        shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
+        current = dict(self.rig.current)
+        refined = self.machine.refine(self.clock(), spot, ball) if spot else None
+        if refined is not None:
+            self.interlock.update(False, False, False)  # OFF before any motion
+            self.rig.move(dict(zip(LASER_AXES, refined)), approach=self.approach)
+            self.off_ref = None
+            self.machine.arrived(self.clock())
+            cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
         self.writer.writerow({
             "t": f"{t0 - self.start:.4f}", "tick": self.tick, "frame_ts": f"{frame_ts - self.start:.4f}",
             "u_px": f"{ball.u:.1f}" if ball else "", "v_px": f"{ball.v:.1f}" if ball else "",
@@ -183,6 +191,7 @@ class Runner:
             "spot_u_px": f"{spot[0]:.1f}" if spot else "", "spot_v_px": f"{spot[1]:.1f}" if spot else "",
             "err_px": f"{err:.2f}" if err is not None else "",
             "err_ratio": f"{err / ball.r:.3f}" if err is not None and ball.r > 0 else "",
+            "shot": shot,
         })
         if cmd.event:
             self.log(f"[{t0 - self.start:7.2f}s] {cmd.event} -> {self.machine.phase} laser={reason}")
