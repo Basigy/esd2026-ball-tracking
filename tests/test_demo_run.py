@@ -206,3 +206,73 @@ class MissingPointerTest(unittest.TestCase):
                       "--dry-run", "--out", str(out)])
             self.assertIn("not found", str(ctx.exception))
             self.assertFalse(out.exists())
+
+
+def simulate_search(use_search=True, frames=60, ball_pose="right"):
+    """Ball visible only when the camera tower is at the given pose."""
+    from src.control.demo_run import Pose, Search
+
+    clock = Clock()
+    pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+    pointer = fit_affine_pointer(pairs, "sim")
+    heads = {"center": {"head_pan": 307, "head_tilt": 290}, "left": {"head_pan": 322, "head_tilt": 290},
+             "right": {"head_pan": 292, "head_tilt": 290}}
+    poses = [Pose(name, heads[name], pointer) for name in ("center", "left", "right")]
+    laser = FakeLaser()
+    interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
+    interlock.arm()
+    rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
+    rig.home()
+    world = World([(150, 100)])
+    machine = DemoMachine(MachineConfig(sequence=("A",), dwell_s=30.0), pointer, lambda a: False)
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, FIELDS)
+    writer.writeheader()
+    search = Search(poses, look_s=1.0, settle_s=0.5) if use_search else None
+
+    def visible():
+        return rig.current["head_pan"] == heads[ball_pose]["head_pan"]
+
+    moves_with_laser_on = []
+    original = rig._ramp_together
+
+    def guarded(goal):
+        if any(axis.startswith("head") for axis in goal) and laser.is_on:
+            moves_with_laser_on.append(goal)
+        return original(goal)
+
+    rig._ramp_together = guarded
+    runner = Runner(detect=lambda img: world.detect(visible()), rig=rig, interlock=interlock, machine=machine,
+                    limits=LIMITS, writer=writer, clock=clock, log=lambda m: None, search=search)
+    machine.in_workspace = runner.in_workspace
+    for _ in range(frames):
+        clock.t += 1 / 3
+        runner.process(world.frame(rig, laser.is_on, visible()), clock.t)
+        interlock.watchdog()
+    path = Path(tempfile.mkdtemp()) / "demo.csv"
+    path.write_text(stream.getvalue(), encoding="utf-8")
+    return path, laser, moves_with_laser_on
+
+
+class SearchTest(unittest.TestCase):
+    def test_camera_search_finds_the_ball_at_another_pose_and_hits(self):
+        path, laser, moves_on = simulate_search()
+        self.assertEqual(check(path)[0], [])
+        rows = read_rows(path)
+        events = " ".join(r["event"] for r in rows)
+        self.assertIn("search:left", events)
+        self.assertIn("search:right", events)
+        on_rows = [r for r in rows if r["laser_on"] == "1"]
+        self.assertTrue(on_rows)
+        self.assertTrue(all(r["pose"] == "right" for r in on_rows))
+        self.assertEqual(score(path, 0.5)["final_hit_rate"], 1.0)
+        self.assertEqual(moves_on, [])  # camera never moved with the laser ON
+
+    def test_positive_control_without_search_never_sees_the_ball(self):
+        path, laser, _ = simulate_search(use_search=False)
+        self.assertNotIn("on", laser.states)
+
+    def test_search_stops_moving_once_the_ball_is_pointed(self):
+        path, _, _ = simulate_search(ball_pose="center")
+        rows = read_rows(path)
+        self.assertFalse(any("search:" in r["event"] for r in rows))

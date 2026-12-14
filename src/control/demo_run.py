@@ -25,7 +25,7 @@ from pathlib import Path
 from hw.laser import FakeLaser, LaserInterlock, Watchdog, open_laser, read_throttled
 from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
-from src.control.demo_machine import POINT, DemoMachine, MachineConfig
+from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineConfig
 from src.control.targets import Ball, TargetTracker
 from src.sensing.calib import AffinePointer
 
@@ -37,7 +37,7 @@ FIELDS = (
     "t", "tick", "frame_ts", "u_px", "v_px", "r_px", "detected", "n_balls", "role", "phase", "event",
     "aim_pan_tick", "aim_tilt_tick", "pan_tick", "tilt_tick", "head_pan_tick", "head_tilt_tick",
     "laser_on", "laser_reason", "armed", "throttled", "proc_ms",
-    "spot_measured", "spot_found", "spot_u_px", "spot_v_px", "err_px", "err_ratio", "shot",
+    "spot_measured", "spot_found", "spot_u_px", "spot_v_px", "err_px", "err_ratio", "shot", "pose",
 )
 
 
@@ -131,11 +131,33 @@ def measure_spot(off_ref, image, ball):
     return found.point.u, found.point.v
 
 
+class Pose:
+    """A fixed camera pose with its own pixel->laser pointer (auto_aim --pose NAME --head-pan N)."""
+
+    def __init__(self, name, head, pointer, approach=None):
+        self.name, self.head, self.pointer, self.approach = name, head, pointer, approach
+
+
+class Search:
+    """Camera waypoint search: while no usable ball is seen for look_s, step the
+    camera tower to the next pose (laser OFF) and switch to that pose's pointer.
+    Frames until settle_s after the move are dropped (camera shake, stale buffer)."""
+
+    def __init__(self, poses, look_s=1.5, settle_s=0.6):
+        self.poses, self.look_s, self.settle_s = poses, look_s, settle_s
+        self.index, self.since, self.ignore_until, self.moves = 0, None, float("-inf"), 0
+
+    @property
+    def pose(self):
+        return self.poses[self.index]
+
+
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
-                 spot=measure_spot, log=print, approach=None):
+                 spot=measure_spot, log=print, approach=None, search=None):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
         self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
+        self.search = search
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -146,7 +168,30 @@ class Runner:
         return aim is not None and all(
             self.limits[axis].contains(value) for axis, value in zip(LASER_AXES, aim))
 
+    def _search_step(self, now, cmd):
+        """Advance to the next camera pose when nothing usable was seen for look_s."""
+        search = self.search
+        if search.since is None or self.machine.phase not in (WAIT, CONFIRM):
+            search.since = now
+            return
+        if now - search.since < search.look_s or (cmd.ball is not None and cmd.event != "outside_workspace"):
+            return
+        self.interlock.update(False, False, False)  # OFF before any motion
+        search.index = (search.index + 1) % len(search.poses)
+        pose = search.pose
+        self.rig.move(dict(pose.head))
+        self.machine.pointer, self.approach = pose.pointer, pose.approach
+        self.tracker = TargetTracker()
+        if self.machine.phase == CONFIRM:
+            self.machine._go(WAIT, now, "search_reset")
+        search.moves += 1
+        search.since = self.clock()
+        search.ignore_until = self.clock() + search.settle_s
+        cmd.event = (cmd.event + " " if cmd.event else "") + f"search:{pose.name}"
+
     def process(self, image, frame_ts):
+        if self.search is not None and frame_ts < self.search.ignore_until:
+            return  # camera tower just moved: drop shaken / stale frames
         t0 = self.clock()
         balls = [Ball.from_box(box) for box in self.detect(image)]
         roles = self.tracker.update(balls)
@@ -170,6 +215,8 @@ class Runner:
                          and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT)
         spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
+        if self.search is not None:
+            self._search_step(t0, cmd)
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
         current = dict(self.rig.current)
@@ -197,6 +244,7 @@ class Runner:
             "err_px": f"{err:.2f}" if err is not None else "",
             "err_ratio": f"{err / ball.r:.3f}" if err is not None and ball.r > 0 else "",
             "shot": shot,
+            "pose": self.search.pose.name if self.search is not None else "",
         })
         if cmd.event:
             self.log(f"[{t0 - self.start:7.2f}s] {cmd.event} -> {self.machine.phase} laser={reason}")
@@ -233,7 +281,10 @@ def parse_args(argv=None):
     src.add_argument("--video", type=Path, help="recorded video (dry runs)")
     p.add_argument("--video-fps", type=float, default=10.0)
     p.add_argument("--scenario", choices=sorted(SCENARIOS), required=True)
-    p.add_argument("--pointer", type=Path, required=True, help="configs/pointer-<pose>.json from calib_capture")
+    p.add_argument("--search-poses", default=None,
+                   help="camera search, e.g. center,left,right: loads configs/pointer-<pose>.json for each")
+    p.add_argument("--search-look-s", type=float, default=1.5, help="seconds to look at each pose")
+    p.add_argument("--pointer", type=Path, default=None, help="configs/pointer-<pose>.json from calib_capture")
     p.add_argument("--limits", type=Path, default=DEFAULT_LIMITS_PATH)
     p.add_argument("--profile", type=Path, default=Path("configs/pi3-first.json"))
     p.add_argument("--dwell-s", type=float, default=4.0)
@@ -248,6 +299,8 @@ def parse_args(argv=None):
     args = p.parse_args(argv)
     if args.auto_arm and not args.dry_run:
         p.error("--auto-arm is allowed only with --dry-run")
+    if (args.pointer is None) == (args.search_poses is None):
+        p.error("give exactly one of --pointer or --search-poses")
     return args
 
 
@@ -264,10 +317,21 @@ def main(argv=None):
     except LimitError as exc:
         head = {}
         print(f"WARNING camera tower not driven ({exc}); its PWM stays OFF", flush=True)
-    if not args.pointer.exists():
-        sys.exit(f"Refusing to start: {args.pointer} not found; run tools.auto_aim (or calib_capture) first")
-    pointer_json = json.loads(args.pointer.read_text(encoding="utf-8"))
-    pointer = AffinePointer.from_json(pointer_json)
+    search = None
+    names = args.search_poses.split(",") if args.search_poses else [None]
+    poses = []
+    for name in names:
+        path = args.pointer if name is None else Path("configs") / f"pointer-{name}.json"
+        if not path.exists():
+            sys.exit(f"Refusing to start: {path} not found; run tools.auto_aim first")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        held = data.get("head") or {axis: head[axis].home_tick for axis in head}
+        poses.append(Pose(name or "fixed", held, AffinePointer.from_json(data), data.get("approach")))
+    if args.search_poses:
+        if set(head) != set(HEAD_AXES):
+            sys.exit("Refusing to start: camera search needs measured head_pan/head_tilt limits")
+        search = Search(poses, look_s=args.search_look_s)
+    pointer, pointer_json = poses[0].pointer, {"approach": poses[0].approach}
     out.mkdir(parents=True, exist_ok=False)
     detect, detector_meta = yolo_detector(args)
 
@@ -286,7 +350,8 @@ def main(argv=None):
     machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s, refine_max=args.refine_max),
                           pointer, lambda aim: False)
     meta = {"scenario": args.scenario, "refine_max": args.refine_max, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
-            "pointer": pointer.to_json(), "approach": pointer_json.get("approach"), "limits": {k: vars(v) for k, v in rig.limits.items()},
+            "pointer": pointer.to_json(), "approach": pointer_json.get("approach"),
+            "search_poses": [{"name": q.name, "head": q.head, "pointer": q.pointer.to_json()} for q in poses] if search else None, "limits": {k: vars(v) for k, v in rig.limits.items()},
             "dwell_s": args.dwell_s, "hit_ratio_assumption": args.hit_ratio, "spot_delay_s": SPOT_DELAY_S,
             "machine": vars(machine.config), **detector_meta}
     (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
@@ -298,12 +363,14 @@ def main(argv=None):
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
-                        approach=pointer_json.get("approach"))
+                        approach=pointer_json.get("approach"), search=search)
         machine.in_workspace = runner.in_workspace
         capture = None
         try:
             pca.start()
             rig.home()  # both towers; unknown start position jumps once to home
+            if head:
+                rig.move(dict(poses[0].head))  # first pose (search) or the pose the pointer was fitted at
             watchdog.start()
             if args.auto_arm:
                 interlock.arm()
