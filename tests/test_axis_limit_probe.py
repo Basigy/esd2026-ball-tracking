@@ -101,5 +101,29 @@ class MultiStepAndMiddleTest(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["home_tick"], 292)
 
 
+class EnvelopeEdgeTest(unittest.TestCase):
+    def test_e_records_current_at_envelope_without_backoff(self):
+        path, _, pca = setup()
+        result = probe(pca, "laser_pan", 0, 307, ["+10", "+10", "e"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(result, ("max_tick", 407))
+        entry = json.loads(path.read_text())["axes"]["laser_pan"]
+        self.assertEqual(entry["max_tick"], 407)
+        self.assertIn("envelope", entry["max_source"])
+
+    def test_e_refused_away_from_envelope(self):
+        path, _, pca = setup()
+        messages = []
+        result = probe(pca, "laser_pan", 0, 307, ["+", "e", "q"], path, out=messages.append, sleep=lambda s: None)
+        self.assertIsNone(result)
+        self.assertIsNone(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"])
+        self.assertTrue(any("envelope edge" in m for m in messages))
+
+    def test_e_overwrites_an_earlier_wrong_stall_record(self):
+        path, _, pca = setup()
+        probe(pca, "laser_pan", 0, 307, ["+4", "+4", "s"], path, out=lambda m: None, sleep=lambda s: None)
+        probe(pca, "laser_pan", 0, 307, ["+10", "+10", "e"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"], 407)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -7,6 +7,8 @@ Keys (then Enter):  +  step +5     -  step -5     +4 / -4  four 5-tick steps, 0.
                     m  ramp to the middle of this axis's recorded min/max (both needed)
                     h  mark current tick as home
                     s  STALL seen (buzz, strain, hits the frame, cable pulls)
+                    e  no stall, but the envelope refused the next step: record the
+                       current tick as this direction's limit (no back-off)
                     q  quit without recording a limit
 Use +N only in the free middle range; near a limit go back to single steps.
 On s: limit = last normal tick backed off by 10 ticks toward the start; the
@@ -96,9 +98,19 @@ def probe(pca, axis, channel, start, keys, limits_path, out=print, sleep=time.sl
                     pca.set_ticks(channel, value)
                 pca.set_ticks(channel, limit)
                 field = "max_tick" if last_dir > 0 else "min_tick"
-                update_limits(limits_path, axis, channel=channel, **{field: limit})
+                source = "max_source" if last_dir > 0 else "min_source"
+                update_limits(limits_path, axis, channel=channel, **{field: limit, source: f"stall at {current}"})
                 out(f"STALL at {current}; last normal {last_ok}; {field} = {limit} recorded. Probe stopped.")
                 return field, limit
+            elif key == "e":
+                if last_dir == 0 or low <= current + last_dir * PROBE_STEP_TICKS <= high:
+                    out("e is only for the envelope edge (the next step must be REFUSED). Use s for a stall.")
+                    continue
+                field = "max_tick" if last_dir > 0 else "min_tick"
+                source = "max_source" if last_dir > 0 else "min_source"
+                update_limits(limits_path, axis, channel=channel, **{field: current, source: "envelope, no stall"})
+                out(f"{field} = {current} recorded (envelope edge, no stall). Probe stopped.")
+                return field, current
             elif key == "q":
                 out("Quit; no limit recorded.")
                 return None
