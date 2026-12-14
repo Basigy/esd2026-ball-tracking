@@ -212,7 +212,8 @@ U_CENTER, V_CENTER = 160.0, 90.0  # 320x180 detection frame
 
 
 def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float = 0.05,
-                      r_scale: float = 10.0, px_scale: float = 100.0, px_ridge: float = 2.0) -> DepthPointer:
+                      r_scale: float = 10.0, px_scale: float = 100.0, px_ridge: float = 2.0,
+                      outlier_min_ticks: float = 10.0) -> DepthPointer:
     """samples: (u, v, r, pan_hit, tilt_hit) where the laser actually hit the ball center.
 
     Ridge-regress the residual (hit - affine) on [1, (r - r0) / r_scale]. With no
@@ -233,6 +234,18 @@ def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float =
     # pixel-scale terms are held back harder: they need samples spread over the frame
     penalty = np.diag([ridge, ridge, px_ridge, px_ridge])
     coeffs = np.linalg.solve(x.T @ x + penalty, x.T @ residual)
+    if len(data) >= 8:
+        # Robust refit: drop samples far off the fit (stuck joint, false spot), a few rounds so a
+        # cluster of bad samples cannot hide behind its own pull. Rig 2026-12-15 03:16: tilt commanded
+        # 386 -> 467 while the spot stayed at v=81, and those samples bent the tilt map.
+        keep = np.ones(len(data), bool)
+        for _ in range(4):
+            err = np.hypot(*(x @ coeffs - residual).T)
+            new_keep = err <= max(outlier_min_ticks, 2.5 * float(np.median(err[keep])))
+            if new_keep.sum() < 5 or (new_keep == keep).all():
+                break
+            keep = new_keep
+            coeffs = np.linalg.solve(x[keep].T @ x[keep] + penalty, x[keep].T @ residual[keep])
     offset = (float(coeffs[0, 0]), float(coeffs[0, 1]))
     k = (float(coeffs[1, 0]) / r_scale, float(coeffs[1, 1]) / r_scale)
     ku = (float(coeffs[2, 0]) / px_scale, float(coeffs[2, 1]) / px_scale)
