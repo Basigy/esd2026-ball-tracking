@@ -10,6 +10,7 @@ from hw.limits import TICK_ENVELOPE
 from hw.pca9685 import LED0, PCA9685, FakeBus
 
 HI = TICK_ENVELOPE[1]
+LO = TICK_ENVELOPE[0]
 BLANK = Path(__file__).parent / "fixtures" / "axis-limits-blank.json"
 from tools.axis_limit_probe import probe
 
@@ -126,6 +127,17 @@ class EnvelopeEdgeTest(unittest.TestCase):
         probe(pca, "laser_pan", 0, 307, ["+4", "+4", "s"], path, out=lambda m: None, sleep=lambda s: None)
         probe(pca, "laser_pan", 0, HI - 20, ["+4", "e"], path, out=lambda m: None, sleep=lambda s: None)
         self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"], HI)
+
+
+class LowerEdgeTest(unittest.TestCase):
+    def test_lower_edge_reached_then_refused(self):
+        path, bus, pca = setup()
+        messages = []
+        probe(pca, "head_tilt", 3, LO + 10, ["-4", "q"], path, out=messages.append, sleep=lambda s: None)
+        lows = [v for (_, reg, v) in bus.writes if reg == LED0 + 4 * 3 + 2]
+        highs = [v for (_, reg, v) in bus.writes if reg == LED0 + 4 * 3 + 3 and v != 0x10]
+        self.assertEqual(min(lo | (hi << 8) for lo, hi in zip(lows, highs)), LO)
+        self.assertTrue(any(f"REFUSED {LO - 5}" in m for m in messages))
 
 
 class ChosenLimitTest(unittest.TestCase):
