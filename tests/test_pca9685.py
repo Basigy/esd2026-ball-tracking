@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from hw.limits import MAX_RAMP_STEP_TICKS, PWM_FREQ_PRESCALE, load_axis_limits
+from hw.limits import MAX_RAMP_STEP_TICKS, PWM_FREQ_PRESCALE, TICK_ENVELOPE, load_axis_limits
 from hw.pca9685 import LED0, PCA9685, PRESCALE, FakeBus, ServoRig
 
 LIMITS = load_axis_limits(Path(__file__).parent / "fixtures" / "axis-limits-test.json")
@@ -27,7 +27,9 @@ class Pca9685Test(unittest.TestCase):
     def test_set_ticks_rejects_outside_envelope(self):
         _, pca, _, _ = rig()
         with self.assertRaises(ValueError):
-            pca.set_ticks(0, 500)
+            pca.set_ticks(0, TICK_ENVELOPE[1] + 1)
+        with self.assertRaises(ValueError):
+            pca.set_ticks(0, TICK_ENVELOPE[0] - 1)
         with self.assertRaises(ValueError):
             pca.set_ticks(7, 300)
 
