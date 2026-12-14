@@ -45,6 +45,12 @@ LASER_COOLDOWN_S = 3.0
 LASER_STALE_FRAME_S = 0.8  # watchdog: no fresh confirming frame -> OFF
 THROTTLE_CHECK_INTERVAL_S = 1.0
 THROTTLE_NOW_MASK = 0xF  # under-voltage / capped / throttled / soft-temp *now*
+# Bits that turn the laser OFF. Under-voltage / capped / throttled now (0x1, 0x2, 0x4) are
+# only logged: student decision 2026-12-15 02:2x ("저전압이어도 레이저 허용"), after the
+# PCA9685 wiring was confirmed (VCC 3.3 V, servo power separate, no Pi 5 V on the servo side)
+# and two L2 runs never lit because the flag stayed set 6-12 s. Soft temperature limit
+# (0x8) and a failed vcgencmd read still turn it OFF.
+THROTTLE_BLOCK_MASK = 0x8
 # After a current throttle flag the laser stays OFF until the flag has been clear
 # this long; then it may turn ON again without re-arming. Student request
 # 2026-12-15 01:28 ("레이저가 꺼지면 다시 켜"): no spare Pi adapter exists.

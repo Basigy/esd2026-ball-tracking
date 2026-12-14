@@ -96,11 +96,21 @@ class ThrottleTest(unittest.TestCase):
         lock.arm()
         self.assertEqual(lock.update(True, True, True), (True, "on"))
 
-    def test_current_undervoltage_turns_off_then_resumes_after_clear(self):
+    def test_current_undervoltage_is_logged_but_does_not_block(self):
         lock, laser, clock, value = make()
         lock.arm()
         lock.update(True, True, True)
-        value["v"] = 0x50001
+        value["v"] = 0x50005
+        clock.t += 1.1
+        self.assertEqual(lock.update(True, True, True), (True, "on"))
+        self.assertEqual(lock.throttled, 0x50005)
+        self.assertEqual(lock.throttle_events, 1)
+
+    def test_soft_temperature_limit_turns_off_then_resumes_after_clear(self):
+        lock, laser, clock, value = make()
+        lock.arm()
+        lock.update(True, True, True)
+        value["v"] = 0x50008
         clock.t += 1.1
         self.assertEqual(lock.update(True, True, True), (False, "throttled"))
         self.assertTrue(lock.armed)
@@ -116,7 +126,7 @@ class ThrottleTest(unittest.TestCase):
         lock, laser, clock, value = make()
         lock.arm()
         lock.update(True, True, True)
-        value["v"] = 0x50005
+        value["v"] = 0x50008
         clock.t += 0.5
         lock.update(True, True, True)
         clock.t += 0.6

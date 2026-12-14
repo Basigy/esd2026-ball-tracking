@@ -19,6 +19,7 @@ from hw.limits import (
     LASER_MAX_ON_S,
     LASER_STALE_FRAME_S,
     THROTTLE_CHECK_INTERVAL_S,
+    THROTTLE_BLOCK_MASK,
     THROTTLE_NOW_MASK,
     THROTTLE_RESUME_S,
 )
@@ -48,6 +49,7 @@ class LaserInterlock:
         self.next_check = 0.0
         self.throttled = None
         self.last_bad = None
+        self.last_flag = None
         self.throttle_events = 0
         self.output.off()
 
@@ -84,7 +86,8 @@ class LaserInterlock:
         return self.burn_s + (now - self.on_since if self.on else 0.0)
 
     def _throttle_ok(self, now):
-        """False while a current flag is set and for THROTTLE_RESUME_S after it clears."""
+        """False while a blocking flag (THROTTLE_BLOCK_MASK) is set or the read failed,
+        and for THROTTLE_RESUME_S after it clears. Other current flags are counted only."""
         if now >= self.next_check or self.throttled is None:
             self.next_check = now + self.check_interval_s
             try:
@@ -92,10 +95,12 @@ class LaserInterlock:
             except Exception:
                 self.throttled = -1
             if self.throttled & THROTTLE_NOW_MASK:
-                if self.last_bad is None or now - self.last_bad >= self.check_interval_s * 1.5:
+                if self.last_flag is None or now - self.last_flag >= self.check_interval_s * 1.5:
                     self.throttle_events += 1
+                self.last_flag = now
+            if self.throttled < 0 or self.throttled & THROTTLE_BLOCK_MASK:
                 self.last_bad = now
-        if self.throttled & THROTTLE_NOW_MASK:
+        if self.throttled < 0 or self.throttled & THROTTLE_BLOCK_MASK:
             return False
         return self.last_bad is None or now - self.last_bad >= THROTTLE_RESUME_S
 
