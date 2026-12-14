@@ -72,6 +72,27 @@ def widest_sensor_setting(sensor_modes, prefer_detail=False):
     return {"output_size": tuple(best["size"]), "bit_depth": best["bit_depth"]}
 
 
+def lock_exposure(camera, settle_s=1.0, sleep=None):
+    """Let auto exposure / white balance settle, then freeze them.
+
+    Laser OFF/ON frame differencing assumes only the laser changes between the
+    two frames. On 2026-12-15 02:09 auto exposure/white balance shifted between
+    them and white cables showed a red rise, so the real spot was ambiguous.
+    Returns the applied controls (also printed for the run log).
+    """
+    import time
+
+    (sleep or time.sleep)(settle_s)
+    meta = camera.capture_metadata()
+    controls = {"AeEnable": False, "AwbEnable": False}
+    for key in ("ExposureTime", "AnalogueGain", "ColourGains"):
+        if key in meta:
+            controls[key] = meta[key]
+    camera.set_controls(controls)
+    print(f"CSI exposure locked: {controls}", flush=True)
+    return controls
+
+
 @contextmanager
 def open_source(args):
     if args.demo:
@@ -96,6 +117,7 @@ def open_source(args):
             camera.configure(config)
             print(f"CSI sensor setting: {camera.camera_configuration()['sensor']}", flush=True)
             camera.start()
+            lock_exposure(camera)
             yield "csi", csi_frames(camera)
         finally:
             camera.close()
