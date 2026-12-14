@@ -362,6 +362,31 @@ def first_shot_errors(learn, runs):
     return errors, learner
 
 
+class ClampTest(unittest.TestCase):
+    def test_aim_just_past_the_limit_is_clamped_but_far_out_is_refused(self):
+        from src.control.demo_machine import DemoMachine, MachineConfig
+
+        runner = Runner(detect=None, rig=None, interlock=None, machine=None, limits=LIMITS, writer=None,
+                        clock=lambda: 0.0)
+        lo = LIMITS["laser_pan"].min_tick
+        self.assertEqual(runner.clamp_aim((lo - 20, 300), 30), (lo, 300))
+        self.assertIsNone(runner.clamp_aim((lo - 40, 300), 30))
+
+        class P:
+            def to_ticks(self, u, v, r=None):
+                return (lo - 20, 300)
+
+        from src.control.targets import Ball
+        machine = DemoMachine(MachineConfig(), P(), runner.in_workspace, clamp=runner.clamp_aim)
+        ball = Ball(100, 100, 10, 0.9)
+        machine.step(0.0, {"A": ball}, 0.0)
+        cmd = machine.step(0.3, {"A": ball}, 0.3)
+        self.assertEqual(cmd.move_to, (lo, 300))
+        machine2 = DemoMachine(MachineConfig(), P(), runner.in_workspace)  # positive control: no clamp
+        machine2.step(0.0, {"A": ball}, 0.0)
+        self.assertEqual(machine2.step(0.3, {"A": ball}, 0.3).event, "outside_workspace")
+
+
 class LearnTest(unittest.TestCase):
     RUNS = [((150, 100), 16), ((110, 80), 13), ((190, 120), 16), ((130, 90), 13)]
 

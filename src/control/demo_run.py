@@ -211,6 +211,16 @@ class Runner:
         self.tick = 0
         self.start = clock()
 
+    def clamp_aim(self, aim, margin):
+        """Clamp an aim inside the laser limits if it is at most `margin` ticks outside."""
+        out = []
+        for axis, value in zip(LASER_AXES, aim):
+            lim = self.limits[axis]
+            if value < lim.min_tick - margin or value > lim.max_tick + margin:
+                return None
+            out.append(min(max(value, lim.min_tick), lim.max_tick))
+        return tuple(out)
+
     def in_workspace(self, aim):
         return aim is not None and all(
             self.limits[axis].contains(value) for axis, value in zip(LASER_AXES, aim))
@@ -240,6 +250,12 @@ class Runner:
         if search.since is None or self.machine.phase not in (WAIT, CONFIRM):
             search.since = now
             return
+        if cmd.event == "outside_workspace" and getattr(self.machine, "rejected_aim", None) is not None:
+            pan, tilt = self.machine.rejected_aim
+            lim = self.limits
+            self.log(f"ball seen at pose {search.pose.name} but beyond laser reach: needs pan {pan:.0f} "
+                     f"(limits {lim['laser_pan'].min_tick}-{lim['laser_pan'].max_tick}), tilt {tilt:.0f} "
+                     f"(limits {lim['laser_tilt'].min_tick}-{lim['laser_tilt'].max_tick})")
         if now - search.since < search.look_s or (cmd.ball is not None and cmd.event != "outside_workspace"):
             return
         self.interlock.update(False, False, False)  # OFF before any motion
@@ -473,6 +489,7 @@ def main(argv=None):
                         approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
                         learner=poses[0].learner)
         machine.in_workspace = runner.in_workspace
+        machine.clamp = runner.clamp_aim
         capture = None
         try:
             pca.start()

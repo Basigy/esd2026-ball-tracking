@@ -24,6 +24,7 @@ class MachineConfig:
     lost_home_s: float = 10.0
     refine_max: int = 8               # keep correcting until the hit tolerance (safety cap); student 02:4x
     refine_tol_ratio: float = 0.3     # assumption: correct when spot error > 30 % of radius (hit = 50 %)
+    clamp_margin_ticks: float = 30.0  # aim estimated just past the limits: clamp inside and let refine decide
 
 
 @dataclass
@@ -44,6 +45,7 @@ class DemoMachine:
     config: MachineConfig
     pointer: object                      # .to_ticks(u, v, r) -> (pan, tilt)
     in_workspace: object                 # callable((pan, tilt)) -> bool
+    clamp: object = None                 # callable((pan, tilt), margin) -> clamped aim or None if farther out
     phase: str = WAIT
     index: int = 0
     count: int = 0
@@ -92,6 +94,10 @@ class DemoMachine:
         # same radius for both: the spot lies at the ball's depth, so only the pixel part differs
         want, got = self.pointer.to_ticks(ball.u, ball.v, ball.r), self.pointer.to_ticks(spot[0], spot[1], ball.r)
         aim = (self.aim[0] + want[0] - got[0], self.aim[1] + want[1] - got[1])
+        if not self.in_workspace(aim) and self.clamp is not None:
+            clamped = self.clamp(aim, self.config.clamp_margin_ticks)
+            if clamped is not None and hypot(clamped[0] - self.aim[0], clamped[1] - self.aim[1]) >= 1.0:
+                aim = clamped  # get as close as the limits allow; stop once pinned at the limit
         if not self.in_workspace(aim):
             return None
         self.aim, self.aimed_ball = aim, ball
@@ -124,8 +130,12 @@ class DemoMachine:
                 self.anchor = ball
                 if self.count >= self.config.confirm_frames:
                     aim = self.pointer.to_ticks(ball.u, ball.v, ball.r)
+                    if not self.in_workspace(aim) and self.clamp is not None:
+                        # derived (uncalibrated) poses misjudge reach: 2026-12-15 02:49 right pose
+                        aim = self.clamp(aim, self.config.clamp_margin_ticks) or aim
                     if not self.in_workspace(aim):
                         self.count = 1
+                        self.rejected_aim = aim
                         cmd.event = "outside_workspace"
                     else:
                         self.aim, self.aimed_ball, self.refines = aim, ball, 0
