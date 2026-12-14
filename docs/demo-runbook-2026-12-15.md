@@ -58,23 +58,25 @@ $PY -m tools.axis_limit_probe --axis laser_pan --channel 0   # +/- 입력 후 En
 - `REFUSED ... envelope 102..552`가 나오면 그 방향은 외곽 한계라서 더 가지 않음. 키: 스톨이면 `s` (마지막 정상값 ∓ 10틱), 스톨 없이 외곽에 막히면 `e`, 충분한 범위에서 멈출 때는 `c` (시작점보다 크면 max, 작으면 min), 빠른 이동은 `+4`/`-4` (가운데 구간에서만), 가운데 정렬은 `m`. 외곽은 학생 승인으로 205–410에서 102–552로 넓힘 (2026-12-14 22:58 ~ 2026-12-15 00:17). 512틱 (2.5 ms) 초과는 서보 사양 밖임.
 - 4축이 끝나면 `bash tools/pi_check.sh`의 `axis limits` 줄이 `ok`여야 함.
 
-## 3. 레이저 보정 `calib_capture` (두 타워를 home에 붙잡음, 공 거리의 벽·차광판)
+## 3. 레이저 보정 `auto_aim` (2026-12-15 01:15부터 이 방식을 씀)
 
 ```bash
-$PY -m tools.calib_capture --pose center        # 프롬프트에 ARM 입력
+$PY -m tools.auto_aim --pose center        # 프롬프트에 ARM 입력, 이후 자동
 ```
 
-- **정상**: 레이저 타워가 5개 점을 차례로 돌며 점마다 약 0.4 s 켜짐. `Observed 5/5`, `residual RMS < 2 ticks`, `configs/pointer-center.json` 생성.
-- **점이 차광판 밖에 찍히면**: 즉시 Ctrl-C (종료 시 레이저 OFF·home·PWM OFF). 그다음 `--span 10`으로 다시 함.
-- `Observed`가 5 미만이면 포인터가 생성되지 않음 → 조명을 낮추거나 `--span`을 줄여 다시 함.
-- 이어서 baseline 포인터를 만듦: `$PY -m tools.make_baseline_pointer`
+- **준비**: 공 1개를 카메라 home 구도 가운데에 놓음 (굴러가면 받침으로 고정). 흰 케이블·다른 공은 치움. 빔 방향에 사람 없음.
+- **정상**: 레이저가 0.4 s씩 깜빡이며 바닥에서 공 쪽으로 올라옴 → `aim ... err=...`가 줄어듦 → `AIMED: error ... pointer -> configs/pointer-center.json`. 1~3분, ON 5 s마다 3 s 쉼.
+- **실패 시**: `AIM FAILED: YOLO saw the ball ...` → 로그 폴더의 `no-ball.jpg`로 장면 확인. `spot never appeared` → 레이저 home (틸트) 이 너무 아래·위임.
+- **중단**: 점이 사람·눈높이 쪽으로 올라가거나 스톨 소리가 계속되면 Ctrl-C.
+- 레이저 틸트 조임을 풀거나 공 거리·카메라 자세를 바꾸면 다시 실행함 (포인터는 그 자세·거리에서만 유효).
+- 예전 방식 `calib_capture`는 남겨 둠 (레이저 home이 이미 화면 안을 향할 때만 동작).
 
 ## 4. 시나리오 실행 `demo_run`
 
 ```bash
-# L1 baseline (레이저 home 고정) — 공 위치 좌/중/우 각 1회
-$PY -m src.control.demo_run --csi --scenario L1 --pointer configs/pointer-baseline-home.json --duration-s 30
-# L1 보정 — 같은 세 위치 각 1회
+# L1 baseline (한 번에 이동만, 수정 없음) — 공 위치 좌/중/우 각 1회
+$PY -m src.control.demo_run --csi --scenario L1 --pointer configs/pointer-center.json --duration-s 30 --refine-max 0
+# L1 비교 조건 (한 번에 이동 + 점 기반 수정 최대 2회) — 같은 세 위치 각 1회
 $PY -m src.control.demo_run --csi --scenario L1 --pointer configs/pointer-center.json --duration-s 30
 # L2 (첫 ON 약 1 s 뒤 카드로 2 s 가렸다 치움) ×3
 $PY -m src.control.demo_run --csi --scenario L2 --pointer configs/pointer-center.json --duration-s 40
@@ -88,13 +90,15 @@ $PY -m src.control.demo_run --csi --scenario L4 --pointer configs/pointer-center
 - **정상**:
   - 시작 시 두 타워가 home으로 감.
   - 공이 보이면 2장 확인 뒤 레이저 타워가 **꺼진 채** 이동함. 약 0.3 s 뒤 켜져 공을 가리킴.
+  - 첫 발이 0.3 r 넘게 빗나가면 `refine1`·`refine2`: 레이저 OFF → 조금 이동 → 다시 ON (최대 2회).
   - 가리면 즉시 꺼짐. 체류 4 s 뒤 꺼지고 home으로 돌아감 (`done`).
+  - `laser=throttled` (Pi 저전압) 가 나오면 레이저가 꺼졌다가 전압이 돌아오고 1 s 뒤 다시 켜짐. 한 번에 약 3~4 s 이어짐. 레이저 축은 저전압을 줄이려고 한 축씩 움직임.
   - 종료 메시지는 `Laser OFF, towers home, PWM OFF`.
 - **중단 (`x` Enter → `q` Enter, 급하면 Ctrl-C, 위험하면 서보 전원 차단)**:
   - 레이저가 공·차광판 밖 (특히 사람 쪽) 을 가리킴.
   - 이동 중 레이저가 켜져 있음.
   - 스톨 소리가 남.
-  - 화면에 `throttled`나 `WARNING ... clamped`가 반복됨.
+  - 화면에 `WARNING ... clamped`가 반복되거나, `throttled`가 계속 풀리지 않음.
 - 런마다 끝나면 에이전트에게 알림 → 에이전트가 무결성 검사·채점 표를 보고함.
 
 ## 5. 일정 게이트
