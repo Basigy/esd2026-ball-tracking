@@ -15,6 +15,8 @@ from tools.calib_capture import full_frame_spot
 
 LIMITS = load_axis_limits(Path(__file__).parent / "fixtures" / "axis-limits-test.json")
 TO_PIXEL = lambda p, t: ((330 - p) / 0.2, (t - 290) / 0.15)  # noqa: E731
+# Measured on the rig 2026-12-15 01:09: pan about -1.7 px/tick, tilt only about 0.25 px/tick
+WEAK_TILT = lambda p, t: (160 - 1.7 * (p - 300), 100 + 0.25 * (t - 300))  # noqa: E731
 
 
 class Clock:
@@ -56,25 +58,27 @@ class World:
     def __init__(self, ball=(150, 100), bias=(0.0, 0.0), r=12):
         self.ball, self.bias, self.r = ball, bias, r
 
+    to_pixel = staticmethod(TO_PIXEL)
+
     def frame(self, rig, laser_on):
         img = np.full((180, 320, 3), 40, np.uint8)
         yy, xx = np.ogrid[:180, :320]
         img[(xx - self.ball[0]) ** 2 + (yy - self.ball[1]) ** 2 <= self.r ** 2] = (60, 200, 200)
         if laser_on:
             pan, tilt = rig.actual["laser_pan"], rig.actual["laser_tilt"]
-            u, v = TO_PIXEL(pan, tilt)
+            u, v = self.to_pixel(pan, tilt)
             u, v = int(round(u + self.bias[0])), int(round(v + self.bias[1]))
             if 1 <= u < 319 and 1 <= v < 179:
                 img[v - 1:v + 2, u - 1:u + 2] = (40, 40, 255)
         return img
 
 
-def setup(world, **rig_kw):
+def setup(world, limits=LIMITS, **rig_kw):
     clock = Clock()
     laser = FakeLaser()
     interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
     interlock.arm()
-    rig = StickyRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None,
+    rig = StickyRig(PCA9685(FakeBus(), sleep=lambda s: None), limits, sleep=lambda s: None,
                     warn=lambda m: None, **rig_kw)
     rig.home(("laser_pan", "laser_tilt"))
     rig.actual.update(rig.current)
@@ -96,6 +100,26 @@ class AutoAimTest(unittest.TestCase):
         self.assertGreaterEqual(len(aimer.pairs), 5)
         pan, tilt = pointer.to_ticks(ball.u, ball.v)
         self.assertLess(hypot(pan - aimer.pos[0], tilt - aimer.pos[1]), 6)
+
+    def test_weak_tilt_response_measured_on_the_rig_still_converges(self):
+        from dataclasses import replace
+        rig_limits = {**LIMITS, "laser_tilt": replace(LIMITS["laser_tilt"], min_tick=200, max_tick=420)}  # rig-like width
+        world = World(ball=(160, 104))
+        world.to_pixel = WEAK_TILT
+        aimer, ball, _ = setup(world, rig_limits, sticky=False)
+        _, err, jac, _ = run(aimer, ball, rig_limits, "sim", 60, 90, 0.3)
+        self.assertAlmostEqual(jac.dv_dtilt, 0.25, delta=0.05)
+        self.assertLessEqual(err, 0.3 * ball.r)
+
+    def test_ball_detection_retries_and_saves_the_frame_on_failure(self):
+        from tools.auto_aim import median_ball
+        seen = iter([[], [], [(10, 10, 30, 30, 0.9)], [], [(12, 10, 32, 30, 0.8)], [(11, 10, 31, 30, 0.9)]])
+        ball = median_ball(lambda f: next(seen), lambda: "frame")
+        self.assertAlmostEqual(ball.u, 21)
+        saved = []
+        with self.assertRaises(AimError):
+            median_ball(lambda f: [], lambda: "frame", save=saved.append)
+        self.assertEqual(saved, ["frame"])
 
     def test_converges_without_binding(self):
         aimer, ball, _ = setup(World(), sticky=False)

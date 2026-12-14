@@ -143,8 +143,9 @@ class Aimer:
             if None not in cols:
                 (dupan, dvpan), (dutilt, dvtilt) = cols
                 try:
-                    return estimate_jacobian(Point(0, 0), Point(2 * dupan, 2 * dvpan), Point(0, 0),
-                                             Point(2 * dutilt, 2 * dvtilt), step_ticks=1.0), base
+                    # points 2*step apart so the minimum-shift check sees the real pixel motion
+                    return estimate_jacobian(Point(0, 0), Point(2 * step * dupan, 2 * step * dvpan), Point(0, 0),
+                                             Point(2 * step * dutilt, 2 * step * dvtilt), step_ticks=step), base
                 except CalibrationError as exc:
                     self.log(f"jacobian with step {step} failed: {exc}")
             else:
@@ -185,9 +186,11 @@ class Aimer:
             raise AimError("spot lost near the ball (possibly on the ball surface); not counted as a hit")
         return spot, hypot(spot.u - ball.u, spot.v - ball.v)
 
-    def extra_pairs(self, span=8):
+    def extra_pairs(self, span=8, tilt_factor=2):
+        """Four pulses around the aim; tilt goes farther (measured tilt response is weak)."""
         base = self.pos
-        for dp, dt in ((-span, -span), (span, -span), (-span, span), (span, span)):
+        ts = tilt_factor * span
+        for dp, dt in ((-span, -ts), (span, -ts), (-span, ts), (span, ts)):
             self.go(base[0] + dp, base[1] + dt)
             self.pulse("extra")
         self.go(*base)
@@ -199,14 +202,18 @@ def search_window(limits, pan_span, tilt_up, tilt_down=10):
             (max(tilt.min_tick, tilt.home_tick - tilt_up), min(tilt.max_tick, tilt.home_tick + tilt_down)))
 
 
-def median_ball(detect, grab, frames=3):
-    balls = []
-    for _ in range(frames):
-        boxes = detect(grab())
+def median_ball(detect, grab, frames=3, max_frames=10, save=None):
+    balls, tried, frame = [], 0, None
+    while len(balls) < frames and tried < max_frames:
+        frame = grab()
+        tried += 1
+        boxes = detect(frame)
         if boxes:
             balls.append(Ball.from_box(boxes[0]))
     if len(balls) < 2:
-        raise AimError(f"YOLO saw the ball in {len(balls)}/{frames} frames; check the scene")
+        if save is not None and frame is not None:
+            save(frame)
+        raise AimError(f"YOLO saw the ball in {len(balls)}/{tried} frames; check the scene")
     return Ball(statistics.median(b.u for b in balls), statistics.median(b.v for b in balls),
                 statistics.median(b.r for b in balls), statistics.median(b.score for b in balls))
 
@@ -215,11 +222,18 @@ def run(aimer, ball, limits, pose, pan_span, tilt_up, goal_ratio):
     spot = aimer.find(search_window(limits, pan_span, tilt_up))
     jac, spot = aimer.jacobian(spot)
     spot, err = aimer.converge(ball, jac, spot, goal_ratio=goal_ratio)
-    try:
-        pointer = fit_affine_pointer(aimer.pairs, pose)
-    except CalibrationError:
-        aimer.extra_pairs()
-        pointer = fit_affine_pointer(aimer.pairs, pose)
+    aim = aimer.pos
+    for span in (None, 8, 20, 35, 50):  # widen extra pairs until the fit is well spread
+        if span is not None:
+            aimer.extra_pairs(span)
+        try:
+            pointer = fit_affine_pointer(aimer.pairs, pose)
+            break
+        except CalibrationError as exc:
+            aimer.log(f"pointer fit with {len(aimer.pairs)} pairs failed: {exc}")
+    else:
+        raise AimError("aimed, but the spot pairs never spread enough to fit a pointer")
+    aimer.go(*aim)
     return spot, err, jac, pointer
 
 
@@ -284,7 +298,12 @@ def main(argv=None):
         pca.start()
         rig.home()
         time.sleep(1.5)  # camera settles at home
-        ball = median_ball(detect, grab)
+        def save_frame(frame):
+            import cv2
+
+            cv2.imwrite(str(out / "no-ball.jpg"), frame)
+
+        ball = median_ball(detect, grab, save=save_frame)
         result["ball"] = vars(ball)
         print(f"Ball at ({ball.u:.1f}, {ball.v:.1f}) r={ball.r:.1f}px")
         interlock.arm()
