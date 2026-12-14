@@ -240,6 +240,8 @@ def run(aimer, ball, limits, pose, pan_span, tilt_up, goal_ratio):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--pose", default="center")
+    p.add_argument("--head-pan", type=int, default=None,
+                   help="camera pan ticks for this pose (default: home); saved in the pointer for demo_run search")
     p.add_argument("--limits", type=Path, default=DEFAULT_LIMITS_PATH)
     p.add_argument("--profile", type=Path, default=Path("configs/pi3-first.json"))
     p.add_argument("--pan-span", type=int, default=60)
@@ -298,7 +300,11 @@ def main(argv=None):
     try:
         pca.start()
         rig.home()
-        time.sleep(1.5)  # camera settles at home
+        held = {"head_pan": head["head_pan"].home_tick, "head_tilt": head["head_tilt"].home_tick}
+        if args.head_pan is not None:
+            held["head_pan"] = rig.move({"head_pan": args.head_pan})["head_pan"]  # clamped to measured limits
+        result["head"] = held
+        time.sleep(1.5)  # camera settles at its pose
         def save_frame(frame):
             import cv2
 
@@ -312,7 +318,7 @@ def main(argv=None):
         result.update(final_spot=[spot.u, spot.v], err_px=err, err_ratio=err / ball.r, aim_ticks=list(aimer.pos),
                       jacobian=vars(jac), pointer=pointer.to_json(), pairs=len(aimer.pairs), pulses=aimer.pulses)
         target = Path("configs") / f"pointer-{args.pose}.json"
-        target.write_text(json.dumps({**pointer.to_json(), "approach": APPROACH, "source": str(out),
+        target.write_text(json.dumps({**pointer.to_json(), "approach": APPROACH, "head": held, "source": str(out),
                                       "fitted_at": stamp}, indent=2) + "\n")
         print(f"AIMED: error {err:.1f}px = {err / ball.r:.2f} x radius at ticks {aimer.pos}; "
               f"pointer -> {target} (RMS {pointer.rms_ticks:.2f} ticks, {len(aimer.pairs)} pairs, {aimer.pulses} pulses)")
