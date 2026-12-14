@@ -1,29 +1,37 @@
-# Handoff — 시연 전날: 파이프라인 완성, 실물 측정 대기
+# Handoff — 시연 당일: 축 한계 측정 완료, 보정·L1 대기
 
-**기록 시각** 2026-12-14 22:38 +0900 · **시연** 2026-12-15 15:00 (최종 마감) · **회의록** [2026-12-14-2216](docs/meeting-notes/2026-12-14-2216-demo-pipeline.md) · **실행 절차** [demo-runbook](docs/demo-runbook-2026-12-15.md)
+**기록 시각** 2026-12-15 00:23 +0900 · **시연** 2026-12-15 15:00 (최종 마감) · **회의록** [2026-12-14-2216](docs/meeting-notes/2026-12-14-2216-demo-pipeline.md) · **실행 절차** [demo-runbook](docs/demo-runbook-2026-12-15.md)
 
 ## 확정 (재론 불요)
 
-- 카메라 타워 (CH2·CH3) 는 home에 고정하고, 레이저 타워 (CH0·CH1) 가 추적함. ROS와 카메라 PID는 하지 않음. 검출기는 YOLO26n NCNN (`configs/pi3-first.json`) — 학생 결정.
-- 레이저 운용: 이동 중 OFF → 도착 후 0.3 s에 OFF 기준 프레임 → ON → 상실 시 즉시 OFF. 명중은 OFF/ON 차분으로 찾은 레이저 점과 YOLO 공 중심의 거리로 판정함.
-- 한계: 외곽 상수 (205–492틱, 상한은 22:58 학생 승인으로 410에서 넓힘, 램프 5틱/20 ms, 레이저 ON 5 s·쿨다운 3 s, throttle 현재 비트 0xF) 는 `hw/limits.py`에 둠. 축별 실측값은 `configs/axis-limits.json`에 둠 (측정 진행 중: laser_pan CH0, `+` = 왼쪽, 정면 약 400, 오른쪽 끝 297 — 학생 관찰) — 학생 승인.
-- Pi 작업 폴더는 `~/esd-demo-1215` (기존 `~/esd-pi3-check`는 유지하고 venv만 빌려 씀). Mac → Pi는 `tools/sync_to_pi.sh` (커밋된 HEAD만, Pi의 실측 config는 보존), Pi → Mac은 `tools/pull_from_pi.sh`.
-- 코드: `src/control/` (targets · demo_machine · demo_run), `hw/` (limits · pca9685 · laser), `tools/` (axis_limit_probe · calib_capture · make_baseline_pointer · check_demo_log · score_demo_runs · pi_check). Mac `.venv`와 Pi (`c6de360` 동기화) 에서 시험 93개 모두 OK.
-- Pi 점검 결과: 모듈·모델 sha256·카메라 imx708 정상. `get_throttled=0x50000` (부팅 후 저전압 이력 있음, 현재 0).
-- 명중 = 레이저 점이 YOLO 공 중심에서 0.5 × 공 반지름 이내. 게이트 = 명중률 ≥ 0.8, 미관측 ≤ 0.2, n ≥ 3 — 학생 승인 (22:44 기록, [metrics](docs/metrics.md)).
-- 사전등재: [공통](logs/experiments/2026-12-15-common-conditions.md) · L1~L4 파일 (`logs/experiments/2026-12-15-L*.md`).
+- 카메라 타워 (CH2·CH3) 는 home에 고정하고 레이저 타워 (CH0·CH1) 가 포인팅함. 검출기는 YOLO26n NCNN. 탐색 모드 (waypoint 좌 502 / 중 462 / 우 422, 자세별 보정) 는 L1 게이트 통과 후에만 함 — 학생 결정.
+- 레이저: 이동 중 OFF → 도착 0.3 s 뒤 OFF 기준 프레임 → ON → 상실 시 즉시 OFF. 누적 ON 최대 5 s, 쿨다운 3 s, Pi 현재 저전압이면 OFF하고 disarm함.
+- 명중 = 레이저 점이 YOLO 공 중심에서 0.5 × 공 반지름 이내. 게이트 = 명중률 ≥ 0.8, 미관측 ≤ 0.2, n ≥ 3 — 학생 승인 ([metrics](docs/metrics.md)).
+- 외곽 한계 `TICK_ENVELOPE = (102, 552)` (학생 승인으로 205–410에서 넓힘. 512 초과는 서보 사양 밖).
+- 축 한계 (`configs/axis-limits.json`, 학생 실측):
+
+| 축 | 채널·방향 | min | max | home |
+|---|---|---|---|---|
+| laser_pan | CH0, + = 왼쪽 | 297 | 492 | 384 |
+| laser_tilt | CH1, + = 아래 | 260 (임시) | 467 (임시) | **없음** |
+| head_pan | CH2, + = 왼쪽 | 302 | 552 | 462 |
+| head_tilt | CH3, − = 위 | 105 | 190 | 160 |
+
+- 카메라 home 구도 (160·462): 바닥 너머 공과 벽이 보임. 공 뒤 벽을 차광면으로 씀. 화면의 흰 케이블과 가까운 공은 치움.
+- Pi 작업 폴더는 `~/esd-demo-1215`. 동기화 `tools/sync_to_pi.sh`, 회수 `tools/pull_from_pi.sh`. Mac·Pi 시험 106개 OK.
 
 ## 미결 (결정할 사람)
 
-- GPIO17 레이저 전류 미측정 — 학생이 측정함 (> 16 mA면 직결 중단).
-- 카메라 틸트 정면이 205틱 밖이면 외곽 상수를 바꿔야 함 — 학생 승인 대상 (AGENTS §3-2).
-- 탐색 모드 (카메라 waypoint) 는 L1 게이트 통과 후에만 착수함. 아직 미구현임.
+- 레이저 틸트 조립이 빡빡해 간헐적으로 걸림. 아침에 학생이 드라이버로 풀고 재측정함. 풀리지 않으면 포인팅 정확도가 떨어질 수 있음.
+- Pi 간헐적 저전압 (대기 중 `0x50005`). 학생이 Pi 어댑터 (2.5 A 이상) 와 케이블 교체를 정함.
+- GPIO17 레이저 전류 미측정. 학생이 측정함 (> 16 mA면 직결 중단).
+- 카메라 팬 혼이 비뚤게 끼워져 정면 (462) 이 서보 범위의 왼쪽 끝 가까이에 있음. 대칭으로 다시 끼울지는 학생이 정함 (에이전트 권고: 시연 후로 미룸).
 
 ## 다음 작업 시퀀스
 
-1. 에이전트: `git pull` 후 `bash tools/sync_to_pi.sh` → `ssh labpi 'cd ~/esd-demo-1215 && bash tools/pi_check.sh'`로 최신 리비전을 확인함.
-2. 학생: 실행 절차 1장 (멀티미터 전류) → 2장 (4축 `axis_limit_probe`, 팬/틸트 대응 확인) → 3장 (`calib_capture --pose center`, `make_baseline_pointer`).
-3. 에이전트: `tools/pull_from_pi.sh`로 한계·포인터·로그를 가져와 커밋함 (`hw:` / `exp:`). 보정 잔차를 보고함.
-4. 학생: L1 baseline 3회 + 보정 3회 → 에이전트가 `check_demo_log`·`score_demo_runs`로 표와 판정을 보고함 (11:30 게이트).
-5. 같은 방식으로 L2 (12:30) → L3 (13:30, 기능 동결) → 14:00 리허설. L4는 여유가 있을 때만 함.
-6. 결과 보고가 승인되면 사전등재 2·3절, 회의록, ai-usage, retrospective 학생 성찰란 안내를 갱신함.
+1. 학생: 레이저 틸트 조임 풀기 → `axis_limit_probe --axis laser_tilt --channel 1`로 양쪽 한계 → `m` → 공을 향하게 맞춘 뒤 `h`. (지금 바로 진행하면 임시 home으로 진행함)
+2. 학생: 멀티미터 전류 측정 (절차서 1장). 가능하면 Pi 어댑터 교체.
+3. 학생: 공 1개를 카메라 home 구도에 놓고 `calib_capture --pose center` → `make_baseline_pointer`. 에이전트: 회수해 보정 잔차를 보고함.
+4. 학생: L1 baseline 3회 + 보정 3회 (`demo_run --scenario L1`) → 에이전트: `check_demo_log`·`score_demo_runs` 결과 표 (11:30 게이트).
+5. L2 (12:30) → L3 (13:30, 기능 동결) → 14:00 리허설. L4와 탐색 모드는 여유가 있을 때만 함.
+6. 결과가 승인되면 사전등재 2·3절, 회의록, ai-usage를 갱신하고 학생이 retrospective 성찰란을 작성함.
