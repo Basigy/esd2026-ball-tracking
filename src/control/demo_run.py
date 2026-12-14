@@ -164,6 +164,23 @@ class Learner:
         return self.pointer
 
 
+def derive_pose_pointer(first, name, head_pan):
+    """Pointer for an uncalibrated camera pose, derived from the first (calibrated) pose.
+
+    Turning the camera by d ticks turns its view by about the same angle as the
+    laser pan turns for d ticks (same servo type, + = left on both towers), so
+    the same pixel needs about d more laser pan ticks. Parallax and horn offsets
+    are left to the spot-based refine and the per-pose learner.
+    """
+    base = first.pointer.base if hasattr(first.pointer, "base") else first.pointer
+    d = head_pan - first.head["head_pan"]
+    data = {**base.to_json(), "pose": name, "pan": [base.pan[0], base.pan[1], base.pan[2] + d],
+            "derived_from": base.pose, "head": {**first.head, "head_pan": head_pan}}
+    data["ball_r"] = getattr(first.pointer, "r0", 20.0)
+    data["approach"] = first.approach
+    return data
+
+
 class Search:
     """Camera waypoint search: while no usable ball is seen for look_s, step the
     camera tower to the next pose (laser OFF) and switch to that pose's pointer.
@@ -380,18 +397,32 @@ def main(argv=None):
     search = None
     names = args.search_poses.split(",") if args.search_poses else [None]
     poses = []
-    for name in names:
+    for spec in names:
+        name, _, head_pan = (spec or "").partition(":")
+        name = name or None
         path = args.pointer if name is None else Path("configs") / f"pointer-{name}.json"
-        if not path.exists():
-            sys.exit(f"Refusing to start: {path} not found; run tools.auto_aim first")
-        data = json.loads(path.read_text(encoding="utf-8"))
+        derived = False
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+        elif head_pan and poses:
+            data = derive_pose_pointer(poses[0], name, int(head_pan))
+            derived = True
+        else:
+            sys.exit(f"Refusing to start: {path} not found; run tools.auto_aim first "
+                     "(or give NAME:HEAD_PAN after a calibrated first pose to derive it)")
         held = data.get("head") or {axis: head[axis].home_tick for axis in head}
+        if head_pan:
+            held = {**held, "head_pan": int(head_pan)}
         base = AffinePointer.from_json(data)
         learner = None
         if not args.no_learn:
             # r0 = ball radius at calibration (auto_aim saves it); 20 px for older pointer files
             learner = Learner(base, float(data.get("ball_r", 20.0)), Path("configs") / f"learned-{base.pose}.json")
         poses.append(Pose(name or "fixed", held, learner.pointer if learner else base, data.get("approach"), learner))
+        if derived:
+            print(f"Pose {name}: no calibration; laser pan shifted by the camera turn "
+                  f"({data['pan'][2] - poses[0].pointer.base.pan[2] if hasattr(poses[0].pointer, 'base') else '?'} ticks), "
+                  "refine + learning correct it", flush=True)
     if args.search_poses:
         if set(head) != set(HEAD_AXES):
             sys.exit("Refusing to start: camera search needs measured head_pan/head_tilt limits")

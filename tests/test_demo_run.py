@@ -216,7 +216,7 @@ class MissingPointerTest(unittest.TestCase):
             self.assertFalse(out.exists())
 
 
-def simulate_search(use_search=True, frames=60, ball_pose="right"):
+def simulate_search(use_search=True, frames=60, ball_pose="right", derive=False):
     """Ball visible only when the camera tower is at the given pose."""
     from src.control.demo_run import Pose, Search
 
@@ -226,6 +226,12 @@ def simulate_search(use_search=True, frames=60, ball_pose="right"):
     heads = {"center": {"head_pan": 307, "head_tilt": 290}, "left": {"head_pan": 322, "head_tilt": 290},
              "right": {"head_pan": 292, "head_tilt": 290}}
     poses = [Pose(name, heads[name], pointer) for name in ("center", "left", "right")]
+    if derive:  # left/right uncalibrated: shift the center pointer by the camera turn
+        from src.control.demo_run import derive_pose_pointer
+        from src.sensing.calib import AffinePointer
+
+        poses = [poses[0]] + [Pose(n, heads[n], AffinePointer.from_json(derive_pose_pointer(poses[0], n, heads[n]["head_pan"])))
+                              for n in ("left", "right")]
     laser = FakeLaser()
     interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
     interlock.arm()
@@ -275,6 +281,13 @@ class SearchTest(unittest.TestCase):
         self.assertTrue(all(r["pose"] == "right" for r in on_rows))
         self.assertEqual(score(path, 0.5)["final_hit_rate"], 1.0)
         self.assertEqual(moves_on, [])  # camera never moved with the laser ON
+
+    def test_derived_pose_pointer_first_misses_then_refine_hits(self):
+        path, _, moves_on = simulate_search(derive=True)
+        result = score(path, 0.5)
+        self.assertGreater(result["first_shot_err_ratio"], 1.0)  # premise: derived pointer is off here
+        self.assertEqual(result["final_hit_rate"], 1.0)
+        self.assertEqual(moves_on, [])
 
     def test_positive_control_without_search_never_sees_the_ball(self):
         path, laser, _ = simulate_search(use_search=False)
