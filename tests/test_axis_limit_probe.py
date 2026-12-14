@@ -54,5 +54,52 @@ class ProbeTest(unittest.TestCase):
         self.assertIsNone(probe(pca, "laser_pan", 0, 307, ["s"], path, out=lambda m: None))
 
 
+class MultiStepAndMiddleTest(unittest.TestCase):
+    def run_keys(self, keys, start=307, axis="laser_pan", channel=0, path=None):
+        path, bus, pca = setup() if path is None else (path, FakeBus(), None)
+        pca = pca or PCA9685(bus, sleep=lambda s: None)
+        messages = []
+        result = probe(pca, axis, channel, start, keys, path, out=messages.append, sleep=lambda s: None)
+        return result, messages, bus, path
+
+    def written(self, bus):
+        lows = [v for (_, reg, v) in bus.writes if reg == LED0 + 2]
+        highs = [v for (_, reg, v) in bus.writes if reg == LED0 + 3 and v != 0x10]
+        return [lo | (hi << 8) for lo, hi in zip(lows, highs)]
+
+    def test_plus_four_moves_in_five_tick_steps(self):
+        _, messages, bus, _ = self.run_keys(["+4", "q"])
+        self.assertEqual(self.written(bus), [307, 312, 317, 322, 327])
+        self.assertIn("laser_pan -> 327", messages)
+
+    def test_stall_after_multistep_backs_off_from_last_step(self):
+        result, _, _, _ = self.run_keys(["+4", "s"])
+        self.assertEqual(result, ("max_tick", 312))  # stall 327, last ok 322, minus 10
+
+    def test_multistep_stops_at_envelope(self):
+        _, messages, bus, _ = self.run_keys(["+4", "q"], start=400)
+        self.assertEqual(max(self.written(bus)), 410)
+        self.assertTrue(any("REFUSED" in m for m in messages))
+
+    def test_repeat_count_is_bounded(self):
+        _, messages, bus, _ = self.run_keys(["+50", "q"])
+        self.assertEqual(self.written(bus), [307])
+        self.assertTrue(any("1..10" in m for m in messages))
+
+    def test_middle_needs_both_limits(self):
+        _, messages, _, _ = self.run_keys(["m", "q"])
+        self.assertTrue(any("both" in m for m in messages))
+
+    def test_middle_ramps_to_midpoint(self):
+        path, _, pca = setup()
+        probe(pca, "laser_pan", 0, 307, ["+2", "s"], path, out=lambda m: None, sleep=lambda s: None)  # max 302
+        probe(pca, "laser_pan", 0, 307, ["-8", "s"], path, out=lambda m: None, sleep=lambda s: None)  # min 282
+        _, messages, bus, _ = self.run_keys(["m", "h", "q"], start=307, path=path)
+        values = self.written(bus)
+        self.assertEqual(values[-1], 292)
+        self.assertTrue(all(abs(b - a) <= 5 for a, b in zip(values, values[1:])))
+        self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["home_tick"], 292)
+
+
 if __name__ == "__main__":
     unittest.main()

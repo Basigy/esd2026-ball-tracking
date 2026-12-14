@@ -3,9 +3,12 @@
     python -m tools.axis_limit_probe --axis laser_pan --channel 0            # real
     python -m tools.axis_limit_probe --axis laser_pan --channel 0 --dry-run  # fake bus
 
-Keys (then Enter):  +  step +5     -  step -5     h  mark current tick as home
+Keys (then Enter):  +  step +5     -  step -5     +4 / -4  four 5-tick steps, 0.1 s apart
+                    m  ramp to the middle of this axis's recorded min/max (both needed)
+                    h  mark current tick as home
                     s  STALL seen (buzz, strain, hits the frame, cable pulls)
                     q  quit without recording a limit
+Use +N only in the free middle range; near a limit go back to single steps.
 On s: limit = last normal tick backed off by 10 ticks toward the start; the
 axis ramps there, its PWM turns OFF, the value is written to
 configs/axis-limits.json and the probe stops (first stall ends the probe).
@@ -14,13 +17,19 @@ Run once per direction. Laser must be unplugged/OFF during probing.
 
 import argparse
 import json
+import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
 from hw.limits import (AXES, DEFAULT_LIMITS_PATH, PROBE_BACKOFF_TICKS, PROBE_STEP_TICKS, TICK_ENVELOPE,
                        TOWER_CHANNELS, tower_of)
 from hw.pca9685 import PCA9685, open_bus
+
+MAX_REPEAT = 10
+STEP_PAUSE_S = 0.1
+MOVE = re.compile(r"^([+-])(\d*)$")
 
 
 def update_limits(path, axis, **fields):
@@ -31,7 +40,12 @@ def update_limits(path, axis, **fields):
     Path(path).write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def probe(pca, axis, channel, start, keys, limits_path, out=print):
+def recorded(limits_path, axis):
+    entry = json.loads(Path(limits_path).read_text(encoding="utf-8")).get("axes", {}).get(axis, {})
+    return entry.get("min_tick"), entry.get("max_tick")
+
+
+def probe(pca, axis, channel, start, keys, limits_path, out=print, sleep=time.sleep):
     low, high = TICK_ENVELOPE
     current, last_dir = start, 0
     pca.set_ticks(channel, current)
@@ -39,15 +53,36 @@ def probe(pca, axis, channel, start, keys, limits_path, out=print):
     try:
         for raw in keys:
             key = raw.strip().lower()
-            if key in ("+", "-"):
-                step = PROBE_STEP_TICKS if key == "+" else -PROBE_STEP_TICKS
-                target = current + step
-                if not low <= target <= high:
-                    out(f"REFUSED {target}: outside envelope {low}..{high}")
+            move = MOVE.match(key)
+            if move:
+                count = int(move.group(2) or 1)
+                if not 1 <= count <= MAX_REPEAT:
+                    out(f"Use 1..{MAX_REPEAT} steps")
                     continue
-                current, last_dir = target, (1 if step > 0 else -1)
-                pca.set_ticks(channel, current)
+                direction = 1 if move.group(1) == "+" else -1
+                for index in range(count):
+                    target = current + direction * PROBE_STEP_TICKS
+                    if not low <= target <= high:
+                        out(f"REFUSED {target}: outside envelope {low}..{high}")
+                        break
+                    if index:
+                        sleep(STEP_PAUSE_S)
+                    current, last_dir = target, direction
+                    pca.set_ticks(channel, current)
                 out(f"{axis} -> {current}")
+            elif key == "m":
+                lo, hi = recorded(limits_path, axis)
+                if lo is None or hi is None:
+                    out("Record both min_tick and max_tick first (one stall run per direction).")
+                    continue
+                middle = (lo + hi) // 2
+                direction = 1 if middle > current else -1
+                while current != middle:
+                    current += direction * min(PROBE_STEP_TICKS, abs(middle - current))
+                    pca.set_ticks(channel, current)
+                    sleep(STEP_PAUSE_S)
+                last_dir = 0
+                out(f"{axis} -> {current} (middle of {lo}..{hi}); adjust with + / -, then h")
             elif key == "h":
                 update_limits(limits_path, axis, channel=channel, home_tick=current)
                 out(f"home_tick = {current} recorded")
