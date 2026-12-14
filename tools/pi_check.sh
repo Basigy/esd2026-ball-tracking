@@ -53,11 +53,15 @@ say "temperature" "$(vcgencmd measure_temp 2>/dev/null)"
 say "groups" "$(id -nG | tr ' ' '\n' | grep -E '^(gpio|i2c|video)$' | tr '\n' ' ')"
 say "GPIO17 state" "$(pinctrl get 17 2>/dev/null || echo 'pinctrl unavailable')"
 say "camera" "$(rpicam-hello --list-cameras 2>&1 | grep -m1 -E 'imx|No cameras' || echo unknown)"
-say "axis limits" "$($PY -c 'from hw.limits import load_axis_limits as l
+limits_msg=$($PY - <<'PYEOF' 2>&1
+from hw.limits import load_axis_limits
 try:
-    print(\"ok \" + str({k: (v.min_tick, v.max_tick, v.home_tick) for k, v in l().items()}))
-except Exception as e:
-    print(\"NOT READY: \" + str(e))' 2>&1)"
+    print("ok", {k: (v.channel, v.min_tick, v.max_tick, v.home_tick) for k, v in load_axis_limits().items()})
+except Exception as exc:
+    print("NOT READY:", exc)
+PYEOF
+)
+say "axis limits" "$limits_msg"
 say "pointers" "$(ls configs/pointer-*.json 2>/dev/null | tr '\n' ' ' || true)"
 if [ "${1:-}" = "--i2c" ]; then
   say "i2c 0x40" "$(i2cdetect -y -r 1 0x40 0x40 2>&1 | grep -E '^40:' || echo none)"
