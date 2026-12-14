@@ -93,14 +93,18 @@ class Aimer:
         self.record(phase=phase, pan=pan, tilt=tilt, spot=spot)
         return Point(*spot) if spot is not None else None
 
-    def find(self, window, step=12, max_pulses=40):
-        """Spiral from home inside the window until the spot is visible."""
+    def find(self, window, step=12, max_pulses=60):
+        """Search outward from home inside the window until the spot is visible.
+
+        Pan offsets cost twice as much as tilt offsets, so the search covers the
+        tilt range (where a spot on the floor is fixed) before wide pan sweeps.
+        """
         home_pan, home_tilt = self.pos
         (pan_lo, pan_hi), (tilt_lo, tilt_hi) = window
         candidates = []
         for dp in range(pan_lo - home_pan, pan_hi - home_pan + 1, step):
             for dt in range(tilt_lo - home_tilt, tilt_hi - home_tilt + 1, step):
-                candidates.append((hypot(dp, dt), home_pan + dp, home_tilt + dt))
+                candidates.append((hypot(2 * dp, dt), home_pan + dp, home_tilt + dt))
         candidates.sort()
         for _, pan, tilt in [(0, home_pan, home_tilt)] + candidates[:max_pulses]:
             self.go(pan, tilt)
