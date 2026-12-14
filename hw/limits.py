@@ -45,6 +45,10 @@ LASER_COOLDOWN_S = 3.0
 LASER_STALE_FRAME_S = 0.8  # watchdog: no fresh confirming frame -> OFF
 THROTTLE_CHECK_INTERVAL_S = 1.0
 THROTTLE_NOW_MASK = 0xF  # under-voltage / capped / throttled / soft-temp *now*
+# After a current throttle flag the laser stays OFF until the flag has been clear
+# this long; then it may turn ON again without re-arming. Student request
+# 2026-12-15 01:28 ("레이저가 꺼지면 다시 켜"): no spare Pi adapter exists.
+THROTTLE_RESUME_S = 1.0
 
 DEFAULT_LIMITS_PATH = Path(__file__).resolve().parents[1] / "configs" / "axis-limits.json"
 

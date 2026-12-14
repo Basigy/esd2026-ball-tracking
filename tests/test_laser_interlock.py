@@ -96,14 +96,31 @@ class ThrottleTest(unittest.TestCase):
         lock.arm()
         self.assertEqual(lock.update(True, True, True), (True, "on"))
 
-    def test_current_undervoltage_turns_off_and_disarms(self):
+    def test_current_undervoltage_turns_off_then_resumes_after_clear(self):
         lock, laser, clock, value = make()
         lock.arm()
         lock.update(True, True, True)
         value["v"] = 0x50001
         clock.t += 1.1
         self.assertEqual(lock.update(True, True, True), (False, "throttled"))
-        self.assertFalse(lock.armed)
+        self.assertTrue(lock.armed)
+        self.assertFalse(laser.is_on)
+        value["v"] = 0x50000
+        clock.t += 0.5  # flag already clear, but no new reading yet
+        self.assertEqual(lock.update(True, True, True), (False, "throttled"))
+        clock.t += 0.6  # clear reading, >= THROTTLE_RESUME_S after the last bad one
+        self.assertEqual(lock.update(True, True, True), (True, "on"))
+        self.assertEqual(lock.throttle_events, 1)
+
+    def test_watchdog_turns_off_on_undervoltage_while_on(self):
+        lock, laser, clock, value = make()
+        lock.arm()
+        lock.update(True, True, True)
+        value["v"] = 0x50005
+        clock.t += 0.5
+        lock.update(True, True, True)
+        clock.t += 0.6
+        lock.watchdog()
         self.assertFalse(laser.is_on)
 
     def test_reader_failure_is_a_fault(self):
