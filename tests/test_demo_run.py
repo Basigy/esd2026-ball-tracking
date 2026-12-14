@@ -147,3 +147,17 @@ class CliGuardTest(unittest.TestCase):
             parse_args(["--csi", "--scenario", "L1", "--pointer", "x.json", "--auto-arm"])
         args = parse_args(["--csi", "--scenario", "L1", "--pointer", "x.json", "--auto-arm", "--dry-run"])
         self.assertTrue(args.auto_arm)
+
+
+class MissingPointerTest(unittest.TestCase):
+    def test_missing_pointer_refuses_without_creating_a_log_folder(self):
+        import tempfile
+        from src.control.demo_run import main
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            with self.assertRaises(SystemExit) as ctx:
+                main(["--video", "x.mp4", "--scenario", "L1", "--pointer", str(Path(tmp) / "none.json"),
+                      "--limits", str(Path(__file__).parent / "fixtures" / "axis-limits-test.json"),
+                      "--dry-run", "--out", str(out)])
+            self.assertIn("not found", str(ctx.exception))
+            self.assertFalse(out.exists())

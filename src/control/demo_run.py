@@ -129,8 +129,9 @@ def measure_spot(off_ref, image, ball):
 
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
-                 spot=measure_spot, log=print):
+                 spot=measure_spot, log=print, approach=None):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
+        self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -155,7 +156,7 @@ class Runner:
             if cmd.go_home:
                 self.rig.home(LASER_AXES)
             else:
-                self.rig.move(dict(zip(LASER_AXES, cmd.move_to)))
+                self.rig.move(dict(zip(LASER_AXES, cmd.move_to)), approach=self.approach)
             self.off_ref = None
             self.machine.arrived(self.clock())
         on, reason = self.interlock.update(
@@ -238,7 +239,6 @@ def main(argv=None):
     args = parse_args(argv)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     out = args.out or Path("logs/raw") / f"demo-{args.scenario}-{stamp}{'-dry' if args.dry_run else ''}"
-    out.mkdir(parents=True, exist_ok=False)
     try:
         limits = load_axis_limits(args.limits, axes=LASER_AXES)
     except LimitError as exc:
@@ -248,7 +248,11 @@ def main(argv=None):
     except LimitError as exc:
         head = {}
         print(f"WARNING camera tower not driven ({exc}); its PWM stays OFF", flush=True)
-    pointer = AffinePointer.from_json(json.loads(args.pointer.read_text(encoding="utf-8")))
+    if not args.pointer.exists():
+        sys.exit(f"Refusing to start: {args.pointer} not found; run tools.auto_aim (or calib_capture) first")
+    pointer_json = json.loads(args.pointer.read_text(encoding="utf-8"))
+    pointer = AffinePointer.from_json(pointer_json)
+    out.mkdir(parents=True, exist_ok=False)
     detect, detector_meta = yolo_detector(args)
 
     bus = open_bus(args.dry_run)
@@ -265,7 +269,7 @@ def main(argv=None):
     machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s),
                           pointer, lambda aim: False)
     meta = {"scenario": args.scenario, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
-            "pointer": pointer.to_json(), "limits": {k: vars(v) for k, v in rig.limits.items()},
+            "pointer": pointer.to_json(), "approach": pointer_json.get("approach"), "limits": {k: vars(v) for k, v in rig.limits.items()},
             "dwell_s": args.dwell_s, "hit_ratio_assumption": args.hit_ratio, "spot_delay_s": SPOT_DELAY_S,
             "machine": vars(machine.config), **detector_meta}
     (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
@@ -276,7 +280,8 @@ def main(argv=None):
     with (out / "demo.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
-        runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer)
+        runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
+                        approach=pointer_json.get("approach"))
         machine.in_workspace = runner.in_workspace
         try:
             pca.start()
