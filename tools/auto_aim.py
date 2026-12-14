@@ -196,9 +196,10 @@ class Aimer:
         self.go(*base)
 
 
-def search_window(limits, pan_span, tilt_up, tilt_down=10):
+def search_window(limits, pan_span, tilt_up, tilt_down=10, pan_center=None):
     pan, tilt = limits["laser_pan"], limits["laser_tilt"]
-    return ((max(pan.min_tick, pan.home_tick - pan_span), min(pan.max_tick, pan.home_tick + pan_span)),
+    c = pan.home_tick if pan_center is None else pan_center
+    return ((max(pan.min_tick, c - pan_span), min(pan.max_tick, c + pan_span)),
             (max(tilt.min_tick, tilt.home_tick - tilt_up), min(tilt.max_tick, tilt.home_tick + tilt_down)))
 
 
@@ -219,7 +220,7 @@ def median_ball(detect, grab, frames=3, max_frames=10, save=None):
 
 
 def run(aimer, ball, limits, pose, pan_span, tilt_up, goal_ratio):
-    spot = aimer.find(search_window(limits, pan_span, tilt_up))
+    spot = aimer.find(search_window(limits, pan_span, tilt_up, pan_center=aimer.pos[0]))
     jac, spot = aimer.jacobian(spot)
     spot, err = aimer.converge(ball, jac, spot, goal_ratio=goal_ratio)
     aim = aimer.pos
@@ -240,6 +241,9 @@ def run(aimer, ball, limits, pose, pan_span, tilt_up, goal_ratio):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--pose", default="center")
+    p.add_argument("--start-pan", type=int, default=None,
+                   help="laser pan ticks to start the spot search from (default: laser home); "
+                        "for a turned camera pose use about home + (head_pan - head home)")
     p.add_argument("--head-pan", type=int, default=None,
                    help="camera pan ticks for this pose (default: home); saved in the pointer for demo_run search")
     p.add_argument("--limits", type=Path, default=DEFAULT_LIMITS_PATH)
@@ -304,6 +308,9 @@ def main(argv=None):
         if args.head_pan is not None:
             held["head_pan"] = rig.move({"head_pan": args.head_pan})["head_pan"]  # clamped to measured limits
         result["head"] = held
+        if args.start_pan is not None:
+            rig.move({"laser_pan": args.start_pan}, approach=APPROACH)  # clamped to measured limits
+        result["start_pan"] = rig.current["laser_pan"]
         time.sleep(1.5)  # camera settles at its pose
         def save_frame(frame):
             import cv2
