@@ -58,6 +58,28 @@ class Pca9685Test(unittest.TestCase):
         self.assertEqual(servo.clamp_events, 1)
         self.assertTrue(warnings and "clamped" in warnings[0])
 
+    def test_approach_overshoots_then_arrives_from_same_side(self):
+        bus, _, servo, warnings = rig()
+        servo.home(("laser_pan",))
+        bus.writes.clear()
+        servo.move({"laser_pan": 330}, approach={"laser_pan": 15})
+        values = [lo | (hi << 8) for (_, r1, lo), (_, r2, hi) in zip(bus.writes[2::4], bus.writes[3::4])]
+        self.assertIn(315, values)
+        self.assertEqual(values[-1], 330)
+        self.assertEqual(warnings, [])
+        bus.writes.clear()
+        servo.move({"laser_pan": 320}, approach={"laser_pan": 15})  # from above: dips to 305 first
+        values = [lo | (hi << 8) for (_, r1, lo), (_, r2, hi) in zip(bus.writes[2::4], bus.writes[3::4])]
+        self.assertEqual(min(values), 305)
+        self.assertEqual(values[-1], 320)
+
+    def test_approach_pre_position_stays_inside_limits(self):
+        bus, _, servo, warnings = rig()
+        servo.home(("laser_pan",))
+        servo.move({"laser_pan": 265}, approach={"laser_pan": 30})  # 235 would be below min 260
+        self.assertEqual(servo.current["laser_pan"], 265)
+        self.assertEqual(warnings, [])
+
     def test_release_turns_all_channels_off(self):
         bus, _, servo, _ = rig()
         servo.home()

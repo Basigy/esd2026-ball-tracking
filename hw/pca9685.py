@@ -81,9 +81,24 @@ class ServoRig:
                 self.current[axis] = home
         self.move({axis: self.limits[axis].home_tick for axis in axes})
 
-    def move(self, targets):
-        """Ramp all given axes together; returns the clamped targets."""
-        goal = {axis: self._clamp(axis, ticks) for axis, ticks in targets.items()}
+    def move(self, targets, approach=None):
+        """Ramp all given axes together; returns the clamped targets.
+
+        approach {axis: ticks}: first ramp to target - ticks (kept inside the
+        measured limits), then to the target, so the final motion always comes
+        from the same side. This overcomes a binding joint and backlash.
+        """
+        if approach:
+            pre = {}
+            for axis, ticks in targets.items():
+                if approach.get(axis):
+                    limit = self.limits[axis]
+                    pre[axis] = min(max(int(round(ticks - approach[axis])), limit.min_tick), limit.max_tick)
+            if pre:
+                self._ramp(pre)
+        return self._ramp({axis: self._clamp(axis, ticks) for axis, ticks in targets.items()})
+
+    def _ramp(self, goal):
         unknown = [axis for axis in goal if axis not in self.current]
         if unknown:
             raise RuntimeError(f"Position unknown for {unknown}; call home() first")
