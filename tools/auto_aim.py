@@ -41,6 +41,7 @@ from src.sensing.calib import CalibrationError, Point, estimate_jacobian, fit_af
 
 LASER_AXES = ("laser_pan", "laser_tilt")
 HEAD_AXES = ("head_pan", "head_tilt")
+HIT_RATIO = 0.5  # approved hit criterion (2026-12-14 22:44); a pointer is saved only below it
 APPROACH = {"laser_pan": 8, "laser_tilt": 12}  # ticks below target before the final move
 FAR_APPROACH = {"laser_pan": 20, "laser_tilt": 30}
 
@@ -73,14 +74,14 @@ class Aimer:
         self.interlock.update(False, False, False)
         self.sleep(self.settle_s)
         off = self.grab()
-        deadline = self.clock() + 8.0
+        deadline = self.clock() + 15.0
         while True:
             on, reason = self.interlock.update(True, True, True)
             if on:
                 break
-            if reason not in ("cooldown", "max_on") or self.clock() > deadline:
+            if reason not in ("cooldown", "max_on", "throttled") or self.clock() > deadline:
                 raise AimError(f"laser not allowed ON: {reason}")
-            self.sleep(0.5)  # wait out the ON budget cooldown
+            self.sleep(0.5)  # wait out the ON budget cooldown or a Pi under-voltage spell
         self.sleep(self.on_s)
         frame_on = self.grab()
         self.interlock.update(False, False, False)
@@ -155,7 +156,7 @@ class Aimer:
     def converge(self, ball, jac, spot, goal_ratio=0.3, max_iter=10):
         target = Point(ball.u, ball.v)
         approach = APPROACH
-        misses = 0
+        misses = at_limit = 0
         for _ in range(max_iter):
             if spot is not None:
                 err = hypot(spot.u - ball.u, spot.v - ball.v)
@@ -166,7 +167,14 @@ class Aimer:
                 if round(dpan) == 0 and round(dtilt) == 0:
                     return spot, err  # below one tick: cannot improve further
                 before = spot
+                clamps = self.rig.clamp_events
                 self.go(round(self.pos[0] + dpan), round(self.pos[1] + dtilt), approach)
+                if self.rig.clamp_events > clamps:
+                    at_limit += 1
+                    if at_limit >= 2:
+                        raise AimError(f"ball is beyond the laser's reach (stuck at the limit, ticks {self.pos})")
+                else:
+                    at_limit = 0
                 spot = self.pulse("converge")
                 expected = hypot(jac.du_dpan * dpan + jac.du_dtilt * dtilt, jac.dv_dpan * dpan + jac.dv_dtilt * dtilt)
                 if spot is not None and expected >= 3 and hypot(spot.u - before.u, spot.v - before.v) < 0.3 * expected:
@@ -223,6 +231,8 @@ def run(aimer, ball, limits, pose, pan_span, tilt_up, goal_ratio):
     spot = aimer.find(search_window(limits, pan_span, tilt_up, pan_center=aimer.pos[0]))
     jac, spot = aimer.jacobian(spot)
     spot, err = aimer.converge(ball, jac, spot, goal_ratio=goal_ratio)
+    if err > HIT_RATIO * ball.r:
+        raise AimError(f"did not converge: error {err / ball.r:.2f} x radius > {HIT_RATIO}; no pointer saved")
     aim = aimer.pos
     for span in (None, 8, 20, 35, 50):  # widen extra pairs until the fit is well spread
         if span is not None:

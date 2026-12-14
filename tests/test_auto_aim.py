@@ -152,6 +152,28 @@ class AutoAimTest(unittest.TestCase):
             if err > 0.5 * ball.r:
                 raise AimError("not converged")
 
+    def test_ball_beyond_laser_reach_fails_without_a_pointer(self):
+        # Rig 2026-12-15 02:05: laser pan stuck at its 297 limit, yet "AIMED" was printed.
+        aimer, ball, laser = setup(World(ball=(300, 100), bias=(-100, 0)), sticky=False)  # needs pan 250 < min 260
+        with self.assertRaises(AimError) as ctx:
+            run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+        self.assertRegex(str(ctx.exception), "reach|converge")
+        self.assertFalse(laser.is_on)
+
+    def test_under_voltage_during_a_pulse_is_waited_out(self):
+        world = World()
+        aimer, ball, laser = setup(world, sticky=False)
+        state = {"n": 0}
+
+        def flaky():
+            state["n"] += 1
+            return 0x50005 if 3 <= state["n"] <= 5 else 0x50000
+
+        aimer.interlock.read_throttled = flaky
+        _, err, _, _ = run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+        self.assertLessEqual(err, 0.3 * ball.r)
+        self.assertGreaterEqual(state["n"], 5)  # premise: the flag was actually seen
+
     def test_spot_never_visible_raises_and_laser_off(self):
         aimer, ball, laser = setup(World(bias=(0, 500)))
         with self.assertRaises(AimError):
