@@ -22,14 +22,15 @@ AXIS_LIMITS_DEG = {axis: None for axis in AXES}
 TOWER_CHANNELS = {"head": (2, 3), "laser": (0, 1)}
 
 PWM_FREQ_PRESCALE = 0x79  # nominal 50.03 Hz with the 25 MHz oscillator
-# Outer pulse envelope: about 0.5 ms .. 2.6 ms at 50 Hz.
+# Outer pulse envelope: about 0.5 ms .. 2.7 ms at 50 Hz.
 # Upper edge widened from 410 (2.0 ms) on 2026-12-14 22:58 by student approval: laser_pan
 # front is near 400 ticks. Lower edge widened from 205 (1.0 ms) on 2026-12-14 23:53 by student
 # approval: the camera tilt (CH3) still looked at the floor at 205. Upper edge widened
 # again from 492 to 512 (2.5 ms) on 2026-12-15 00:06 by student approval: camera pan (CH2)
 # moves past 492. Upper edge widened slightly again to 532 (about 2.6 ms, beyond the
 # common spec edge) on 2026-12-15 00:12 by student request for camera pan range; watch for stalls.
-TICK_ENVELOPE = (102, 532)
+# Widened again to 552 (about 2.7 ms) on 2026-12-15 00:17 by student request (camera pan left of front).
+TICK_ENVELOPE = (102, 552)
 MAX_RAMP_STEP_TICKS = 5
 RAMP_STEP_INTERVAL_S = 0.02
 
