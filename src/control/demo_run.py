@@ -154,10 +154,12 @@ class Search:
 
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
-                 spot=measure_spot, log=print, approach=None, search=None):
+                 spot=measure_spot, log=print, approach=None, search=None, snapshot=None):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
         self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
         self.search = search
+        self.snapshot = snapshot  # callable(name, off, on): saves frames of the first unobserved spot
+        self._snapped = False
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -217,6 +219,9 @@ class Runner:
         spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
                          and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT)
         spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
+        if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
+            self._snapped = True
+            self.snapshot(f"unobserved-t{t0 - self.start:.1f}", self.off_ref, image)
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         if self.search is not None:
             self._search_step(t0, cmd)
@@ -359,6 +364,12 @@ def main(argv=None):
             "machine": vars(machine.config), **detector_meta}
     (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
 
+    def save_pair(name, off, on):
+        import cv2
+
+        cv2.imwrite(str(out / f"{name}-off.jpg"), off)
+        cv2.imwrite(str(out / f"{name}-on.jpg"), on)
+
     stop = threading.Event()
     buffer = LatestFrame()
     watchdog = Watchdog(interlock)
@@ -366,7 +377,7 @@ def main(argv=None):
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
-                        approach=pointer_json.get("approach"), search=search)
+                        approach=pointer_json.get("approach"), search=search, snapshot=save_pair)
         machine.in_workspace = runner.in_workspace
         capture = None
         try:
