@@ -403,3 +403,21 @@ class LearnTest(unittest.TestCase):
     def test_positive_control_without_learning_keeps_missing(self):
         errors, _ = first_shot_errors(False, self.RUNS)
         self.assertGreater(min(errors), 0.8)
+
+
+class SpotBorderTest(unittest.TestCase):
+    def _pair(self, x, y):
+        import numpy as np
+        off = np.full((180, 320, 3), 90, np.uint8)
+        on = off.copy()
+        on[y - 1:y + 2, x - 1:x + 2] = (60, 60, 255)
+        return off, on
+
+    def test_full_frame_fallback_ignores_spots_at_the_border(self):
+        from src.control.demo_run import measure_spot
+        from src.control.targets import Ball
+        ball = Ball(196, 117, 18, 0.9)
+        off, on = self._pair(318, 87)          # rig 02:52: false spot 2 px from the edge
+        self.assertIsNone(measure_spot(off, on, ball))
+        off, on = self._pair(290, 87)          # positive control: same spot inside the border is found
+        self.assertEqual(tuple(round(c) for c in measure_spot(off, on, ball)), (290, 87))

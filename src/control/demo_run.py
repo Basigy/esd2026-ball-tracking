@@ -114,6 +114,9 @@ def yolo_detector(args):
 
 # -- runner ----------------------------------------------------------------------
 
+SPOT_BORDER_PX = 8  # agent assumption: full-frame fallback ignores this border
+
+
 def measure_spot(off_ref, image, ball):
     from src.sensing.spot import detect_red_spot
 
@@ -125,7 +128,10 @@ def measure_spot(off_ref, image, ball):
     if found is None:
         # A one-shot aim far off the ball (e.g. ball at the frame edge, 2026-12-15 01:40)
         # lands outside the ball ROI; search the whole frame so the refine can still act.
-        found = detect_red_spot(off_ref, image, (0, 0, w, h))
+        # Keep away from the frame border: at 02:52 a 2-px-from-edge false spot (u=318 of 320)
+        # was taken as the laser and the refine jumped 32 ticks the wrong way.
+        m = SPOT_BORDER_PX
+        found = detect_red_spot(off_ref, image, (m, m, w - m, h - m))
     if found is None:
         return None
     return found.point.u, found.point.v
