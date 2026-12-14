@@ -1,0 +1,146 @@
+"""Demo state machine: WAIT -> CONFIRM(2 frames) -> MOVE(laser OFF) -> SETTLE
+(OFF reference frame) -> POINT(laser may be ON) -> LOST(OFF) -> re-CONFIRM ...
+-> HOME -> DONE.
+
+Pure logic: no hardware, no clock of its own. The runner feeds one fresh
+frame at a time, performs the servo moves it asks for, and reports arrival.
+"""
+
+from dataclasses import dataclass, field
+from math import hypot
+
+WAIT, CONFIRM, MOVE, SETTLE, POINT, LOST, HOME, DONE = (
+    "wait", "confirm", "move", "settle", "point", "lost", "home", "done")
+
+
+@dataclass
+class MachineConfig:
+    sequence: tuple = ("A",)
+    confirm_frames: int = 2
+    confirm_tol_ratio: float = 0.25   # assumption: ball still if center moved < 25 % of radius
+    moved_tol_ratio: float = 0.5      # in POINT: re-confirm if the ball moved > 50 % of radius
+    dwell_s: float = 4.0
+    settle_s: float = 0.3
+    lost_home_s: float = 10.0
+
+
+@dataclass
+class Command:
+    phase: str
+    role: str | None
+    ball: object = None
+    aim: tuple | None = None
+    move_to: tuple | None = None   # runner: ramp laser axes here (laser OFF)
+    go_home: bool = False          # runner: ramp laser axes home (laser OFF)
+    take_off_ref: bool = False     # runner: keep this frame as the OFF reference
+    laser_wanted: bool = False
+    event: str = ""
+
+
+@dataclass
+class DemoMachine:
+    config: MachineConfig
+    pointer: object                      # .to_ticks(u, v) -> (pan, tilt)
+    in_workspace: object                 # callable((pan, tilt)) -> bool
+    phase: str = WAIT
+    index: int = 0
+    count: int = 0
+    anchor: object = None
+    aim: tuple | None = None
+    aimed_ball: object = None
+    since: float = 0.0
+    arrived_at: float | None = None
+    lost_at: float | None = None
+    events: list = field(default_factory=list)
+
+    @property
+    def role(self):
+        return self.config.sequence[self.index] if self.index < len(self.config.sequence) else None
+
+    def _go(self, phase, now, event=""):
+        self.phase, self.since = phase, now
+        if event:
+            self.events.append((now, event))
+        return event
+
+    def arrived(self, now):
+        """Runner finished the requested ramp."""
+        if self.phase == MOVE:
+            self.arrived_at = now
+            self._go(SETTLE, now, "arrived")
+        elif self.phase == HOME:
+            self.index += 1 if self._sequence_step_done else 0
+            self._sequence_step_done = False
+            self._go(DONE if self.role is None else WAIT, now, "homed")
+
+    _sequence_step_done = False
+
+    def step(self, now, roles, frame_ts):
+        """One fresh frame. roles: {role: Ball} visible in this frame."""
+        ball = roles.get(self.role) if self.role else None
+        cmd = Command(self.phase, self.role, ball)
+
+        if self.phase in (DONE, HOME, MOVE):
+            cmd.go_home = self.phase == HOME
+            cmd.move_to = self.aim if self.phase == MOVE else None
+            return cmd
+
+        if self.phase == WAIT:
+            if ball is not None:
+                self.anchor, self.count = ball, 1
+                cmd.event = self._go(CONFIRM, now, "seen")
+        elif self.phase == CONFIRM:
+            if ball is None:
+                cmd.event = self._go(WAIT, now, "confirm_lost")
+            elif hypot(ball.u - self.anchor.u, ball.v - self.anchor.v) > self.config.confirm_tol_ratio * ball.r:
+                self.anchor, self.count = ball, 1
+                cmd.event = "confirm_restart"
+            else:
+                self.count += 1
+                self.anchor = ball
+                if self.count >= self.config.confirm_frames:
+                    aim = self.pointer.to_ticks(ball.u, ball.v)
+                    if not self.in_workspace(aim):
+                        self.count = 1
+                        cmd.event = "outside_workspace"
+                    else:
+                        self.aim, self.aimed_ball = aim, ball
+                        cmd.event = self._go(MOVE, now, "confirmed")
+                        cmd.move_to = aim
+        elif self.phase == SETTLE:
+            if ball is None:
+                self.lost_at = now
+                cmd.event = self._go(LOST, now, "lost_settle")
+            elif frame_ts >= self.arrived_at + self.config.settle_s:
+                cmd.take_off_ref = True
+                cmd.event = self._go(POINT, now, "point")
+                cmd.laser_wanted = True
+        elif self.phase == POINT:
+            if ball is None:
+                self.lost_at = now
+                cmd.event = self._go(LOST, now, "lost")
+            elif hypot(ball.u - self.aimed_ball.u, ball.v - self.aimed_ball.v) > self.config.moved_tol_ratio * ball.r:
+                self.anchor, self.count = ball, 1
+                cmd.event = self._go(CONFIRM, now, "moved")
+            elif now - self.since >= self.config.dwell_s:
+                self._sequence_step_done = True
+                last = self.index + 1 >= len(self.config.sequence)
+                if last:
+                    cmd.event = self._go(HOME, now, "dwell_done_home")
+                    cmd.go_home = True
+                else:
+                    self.index += 1
+                    self._sequence_step_done = False
+                    cmd.event = self._go(WAIT, now, "next_target")
+            else:
+                cmd.laser_wanted = True
+        elif self.phase == LOST:
+            if ball is not None:
+                self.anchor, self.count = ball, 1
+                cmd.event = self._go(CONFIRM, now, "reacquired")
+            elif now - self.lost_at >= self.config.lost_home_s:
+                cmd.event = self._go(HOME, now, "lost_home")
+                cmd.go_home = True
+
+        cmd.phase, cmd.role, cmd.aim = self.phase, self.role, self.aim
+        return cmd
