@@ -165,3 +165,4 @@
 | r1 | 2026-11-20 18:13:04 +0900 | 지시·기록 갱신 | 학생의 B·CIWS·YOLO 제안 귀속과 보유 Pi 3 우선 평가·조건부 구매 원칙을 반영함 | `docs/meeting-notes/2026-11-20-1808-inventory-authorship.md` (초안) |
 | r2 | 2026-11-20 18:14:54 +0900 | 지시 | 학생이 최소 비용보다 성능·완성도·설계의 설득력을 우선한다고 명확히 함 | `docs/meeting-notes/2026-11-20-1808-inventory-authorship.md` (초안) |
 | r3 | 2026-12-14 14:35:04 +0900 | 지시·기록 갱신 | 학생이 보유 검은 2축 타워 두 개를 적층하지 않고 목재에 각각 고정하는 구조로 정정함. 두 공 A→B 표시를 주요 시연으로 지정함 | `docs/two-tower-two-ball-demo-2026-12-14.md` (진행 중 설계 기록) |
+| r4 | 2026-12-14 22:44 +0900 | 지시 | 학생이 커밋 trailer `Co-Authored-By: <AI 모델>` 사용을 승인함 (§7-3). `docs/ai-usage.md` 기록은 계속 필수임 | `docs/meeting-notes/2026-12-14-2216-demo-pipeline.md` |
