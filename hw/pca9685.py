@@ -63,6 +63,9 @@ class ServoRig:
         self.pca, self.limits, self.sleep, self.warn = pca, limits, sleep, warn
         self.current = {}
         self.clamp_events = 0
+        # Ramp one axis at a time to lower the peak servo current (Pi under-voltage
+        # flags appeared right after laser-tower moves on 2026-12-15 01:25 and 01:27).
+        self.one_axis_at_a_time = False
 
     def _clamp(self, axis, ticks):
         value, clamped = self.limits[axis].clamp(ticks)
@@ -99,6 +102,13 @@ class ServoRig:
         return self._ramp({axis: self._clamp(axis, ticks) for axis, ticks in targets.items()})
 
     def _ramp(self, goal):
+        if self.one_axis_at_a_time and len(goal) > 1:
+            for axis, target in goal.items():
+                self._ramp_together({axis: target})
+            return goal
+        return self._ramp_together(goal)
+
+    def _ramp_together(self, goal):
         unknown = [axis for axis in goal if axis not in self.current]
         if unknown:
             raise RuntimeError(f"Position unknown for {unknown}; call home() first")

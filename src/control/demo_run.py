@@ -268,6 +268,7 @@ def main(argv=None):
     bus = open_bus(args.dry_run)
     pca = PCA9685(bus)
     rig = ServoRig(pca, {**limits, **head})
+    rig.one_axis_at_a_time = True  # lower peak servo current (Pi under-voltage)
     laser_out = open_laser(args.dry_run)
     throttle = read_throttled
     if args.dry_run:

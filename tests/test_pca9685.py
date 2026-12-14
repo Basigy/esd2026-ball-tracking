@@ -80,6 +80,17 @@ class Pca9685Test(unittest.TestCase):
         self.assertEqual(servo.current["laser_pan"], 265)
         self.assertEqual(warnings, [])
 
+    def test_one_axis_at_a_time_never_moves_two_axes_in_one_step(self):
+        bus, _, servo, _ = rig()
+        servo.home(("laser_pan", "laser_tilt"))
+        servo.one_axis_at_a_time = True
+        bus.writes.clear()
+        servo.move({"laser_pan": servo.current["laser_pan"] + 20, "laser_tilt": servo.current["laser_tilt"] + 20})
+        channels = [reg for (_, reg, _) in bus.writes[::4]]
+        first_tilt = next(i for i, c in enumerate(channels) if c != channels[0])
+        self.assertTrue(all(c == channels[0] for c in channels[:first_tilt]))
+        self.assertTrue(all(c == channels[first_tilt] for c in channels[first_tilt:]))
+
     def test_release_turns_all_channels_off(self):
         bus, _, servo, _ = rig()
         servo.home()

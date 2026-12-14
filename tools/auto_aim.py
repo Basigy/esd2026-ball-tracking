@@ -266,6 +266,7 @@ def main(argv=None):
     out.mkdir(parents=True)
     pca = PCA9685(open_bus(args.dry_run))
     rig = ServoRig(pca, {**limits, **head})
+    rig.one_axis_at_a_time = True  # lower peak servo current (Pi under-voltage)
     laser = open_laser(args.dry_run)
     interlock = LaserInterlock(laser, throttle_reader=(lambda: 0) if args.dry_run else read_throttled)
     stop, buffer = threading.Event(), LatestFrame()
