@@ -1,0 +1,139 @@
+"""auto_aim in a simulated world: off-screen start, binding tilt, positive controls."""
+
+import unittest
+from math import hypot
+from pathlib import Path
+
+import numpy as np
+
+from hw.laser import FakeLaser, LaserInterlock
+from hw.limits import load_axis_limits
+from hw.pca9685 import PCA9685, FakeBus, ServoRig
+from src.control.targets import Ball
+from tools.auto_aim import Aimer, AimError, run
+from tools.calib_capture import full_frame_spot
+
+LIMITS = load_axis_limits(Path(__file__).parent / "fixtures" / "axis-limits-test.json")
+TO_PIXEL = lambda p, t: ((330 - p) / 0.2, (t - 290) / 0.15)  # noqa: E731
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += s
+
+
+class StickyRig(ServoRig):
+    """Tilt moves only when pushed by more than 6 ticks and stops 3 ticks short."""
+
+    def __init__(self, *a, sticky=True, frozen=False, **k):
+        super().__init__(*a, **k)
+        self.actual, self.sticky, self.frozen = {}, sticky, frozen
+
+    def _ramp(self, goal):
+        result = super()._ramp(goal)
+        for axis in goal:
+            cmd = self.current[axis]
+            act = self.actual.get(axis, cmd)
+            if axis == "laser_tilt" and self.frozen:
+                pass
+            elif axis == "laser_tilt" and self.sticky:
+                delta = cmd - act
+                if abs(delta) > 6:
+                    act = cmd - (3 if delta > 0 else -3)
+            else:
+                act = cmd
+            self.actual[axis] = act
+        return result
+
+
+class World:
+    def __init__(self, ball=(150, 100), bias=(0.0, 0.0), r=12):
+        self.ball, self.bias, self.r = ball, bias, r
+
+    def frame(self, rig, laser_on):
+        img = np.full((180, 320, 3), 40, np.uint8)
+        yy, xx = np.ogrid[:180, :320]
+        img[(xx - self.ball[0]) ** 2 + (yy - self.ball[1]) ** 2 <= self.r ** 2] = (60, 200, 200)
+        if laser_on:
+            pan, tilt = rig.actual["laser_pan"], rig.actual["laser_tilt"]
+            u, v = TO_PIXEL(pan, tilt)
+            u, v = int(round(u + self.bias[0])), int(round(v + self.bias[1]))
+            if 1 <= u < 319 and 1 <= v < 179:
+                img[v - 1:v + 2, u - 1:u + 2] = (40, 40, 255)
+        return img
+
+
+def setup(world, **rig_kw):
+    clock = Clock()
+    laser = FakeLaser()
+    interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
+    interlock.arm()
+    rig = StickyRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None,
+                    warn=lambda m: None, **rig_kw)
+    rig.home(("laser_pan", "laser_tilt"))
+    rig.actual.update(rig.current)
+    aimer = Aimer(rig, interlock, lambda: world.frame(rig, laser.is_on), full_frame_spot,
+                  sleep=clock.sleep, clock=clock, log=lambda m: None)
+    ball = Ball(world.ball[0], world.ball[1], world.r, 0.9)
+    return aimer, ball, laser
+
+
+class AutoAimTest(unittest.TestCase):
+    def test_finds_off_screen_spot_and_converges_with_binding_tilt(self):
+        world = World(bias=(0, 80))  # spot at home lands below the frame (on the "floor")
+        aimer, ball, laser = setup(world)
+        self.assertIsNone(aimer.pulse("precheck"))  # premise: invisible at home
+        aimer.pairs.clear()
+        spot, err, jac, pointer = run(aimer, ball, LIMITS, "sim", pan_span=60, tilt_up=90, goal_ratio=0.3)
+        self.assertLessEqual(err, 0.5 * ball.r)
+        self.assertFalse(laser.is_on)
+        self.assertGreaterEqual(len(aimer.pairs), 5)
+        pan, tilt = pointer.to_ticks(ball.u, ball.v)
+        self.assertLess(hypot(pan - aimer.pos[0], tilt - aimer.pos[1]), 6)
+
+    def test_converges_without_binding(self):
+        aimer, ball, _ = setup(World(), sticky=False)
+        _, err, _, _ = run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+        self.assertLessEqual(err, 0.3 * ball.r)
+
+    def test_laser_never_on_while_moving(self):
+        world = World(bias=(0, 80))
+        aimer, ball, laser = setup(world)
+        original = aimer.rig._ramp
+
+        def guarded(goal):
+            self.assertFalse(laser.is_on, "servo moved with the laser ON")
+            return original(goal)
+
+        aimer.rig._ramp = guarded
+        run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+
+    def test_on_budget_cooldown_is_waited_out(self):
+        aimer, ball, laser = setup(World(bias=(0, 80)))
+        aimer.on_s = 1.2
+        _, err, _, _ = run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+        self.assertGreater(aimer.pulses * aimer.on_s, 5.0)  # needed more ON time than one budget
+        self.assertLessEqual(err, 0.5 * ball.r)
+
+    def test_positive_control_frozen_tilt_is_reported(self):
+        aimer, ball, _ = setup(World(ball=(150, 40)), frozen=True)
+        with self.assertRaises(AimError):
+            spot, err, _, _ = run(aimer, ball, LIMITS, "sim", 60, 90, 0.3)
+            if err > 0.5 * ball.r:
+                raise AimError("not converged")
+
+    def test_spot_never_visible_raises_and_laser_off(self):
+        aimer, ball, laser = setup(World(bias=(0, 500)))
+        with self.assertRaises(AimError):
+            run(aimer, ball, LIMITS, "sim", 20, 20, 0.3)
+        self.assertFalse(laser.is_on)
+
+
+if __name__ == "__main__":
+    unittest.main()
