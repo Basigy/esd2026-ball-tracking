@@ -55,9 +55,11 @@ class World:
         return [[u - self.r, v - self.r, u + self.r, v + self.r, 0.9] for u, v in self.balls] if visible else []
 
 
-def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0, refine_max=2):
+def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0, refine_max=2, slope=1.0):
     clock = Clock()
-    pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+    # slope > 1: the pointer over-estimates ticks per pixel, so each correction undershoots
+    true_scaled = lambda u, v: (330 - 0.2 * slope * u, 290 + 0.15 * slope * v)  # noqa: E731
+    pairs = [(u, v, *true_scaled(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
     pointer = fit_affine_pointer(pairs, "sim")
     laser = FakeLaser()
     interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
@@ -126,6 +128,16 @@ class DemoRunTest(unittest.TestCase):
         result = score(path, 0.5)
         self.assertGreater(result["first_shot_err_ratio"], 3.0)  # premise: found far away
         self.assertGreaterEqual(result["refines"], 1)
+        self.assertEqual(result["final_hit_rate"], 1.0)
+
+    def test_keeps_correcting_past_two_until_the_hit(self):
+        # Rig 2026-12-15 02:45: binding tilt moved the spot far less than commanded; 2 corrections stopped at 0.82 r.
+        world = World([(160, 90)], bias=(30.0, 0.0))
+        two, _, _ = simulate(world, refine_max=2, slope=0.4, frames=40)
+        many, _, _ = simulate(world, refine_max=8, slope=0.4, frames=40)
+        self.assertLess(score(two, 0.5)["final_hit_rate"], 1.0)   # premise / positive control
+        result = score(many, 0.5)
+        self.assertGreater(result["refines"], 2)
         self.assertEqual(result["final_hit_rate"], 1.0)
 
     def test_refine_never_moves_with_the_laser_on(self):

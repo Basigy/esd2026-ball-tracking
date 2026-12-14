@@ -22,7 +22,7 @@ class MachineConfig:
     dwell_s: float = 4.0
     settle_s: float = 0.3
     lost_home_s: float = 10.0
-    refine_max: int = 2               # one-shot aim, then at most this many spot-based corrections
+    refine_max: int = 8               # keep correcting until the hit tolerance (safety cap); student 02:4x
     refine_tol_ratio: float = 0.3     # assumption: correct when spot error > 30 % of radius (hit = 50 %)
 
 

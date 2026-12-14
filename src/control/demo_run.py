@@ -297,7 +297,11 @@ class Runner:
         refined = self.machine.refine(self.clock(), spot, ball) if spot else None
         if refined is not None:
             self.interlock.update(False, False, False)  # OFF before any motion
-            self.rig.move(dict(zip(LASER_AXES, refined)), approach=self.approach)
+            self.interlock.new_target()  # each ON stretch between corrections gets its own 5 s budget
+            approach = self.approach
+            if approach and self.machine.refines >= 3:  # binding tilt: approach from farther away
+                approach = {axis: 2.5 * ticks for axis, ticks in approach.items()}
+            self.rig.move(dict(zip(LASER_AXES, refined)), approach=approach)
             self.off_ref = None
             self.machine.arrived(self.clock())
             cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
@@ -366,7 +370,7 @@ def parse_args(argv=None):
     p.add_argument("--duration-s", type=float, default=60.0)
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--dry-run", action="store_true", help="fake PCA9685 bus and fake laser")
-    p.add_argument("--refine-max", type=int, default=2,
+    p.add_argument("--refine-max", type=int, default=8,
                    help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
     p.add_argument("--no-learn", action="store_true",
                    help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
