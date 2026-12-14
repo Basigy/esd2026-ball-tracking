@@ -20,11 +20,14 @@
       "min_source": "provisional: student choice, moves beyond 260 but not needed; no stall"
     },
     "head_pan": {
-      "channel": null,
-      "min_tick": null,
-      "max_tick": null,
-      "home_tick": null,
-      "measured_at": null
+      "channel": 2,
+      "min_tick": 302,
+      "max_tick": 552,
+      "home_tick": 462,
+      "measured_at": "2026-12-15 00:19",
+      "min_source": "student choice, no stall",
+      "max_source": "envelope, no stall",
+      "home_source": "agent at 2026-12-15 00:19: student framed the scene at 462 (photo 00:06 showed the far ball centered horizontally); h key was not recorded"
     },
     "head_tilt": {
       "channel": 3,
