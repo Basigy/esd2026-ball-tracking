@@ -1,0 +1,149 @@
+"""End-to-end demo runner in a simulated world (fake bus, fake laser, painted spot).
+
+The simulated laser spot lands at pointer^-1(commanded ticks) + bias. With zero
+bias the measured error must be small; with a bias of 0.8 r the same pipeline
+must report misses (positive control). Logs must pass check_demo_log.
+"""
+
+import csv
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from hw.laser import FakeLaser, LaserInterlock
+from hw.limits import load_axis_limits
+from hw.pca9685 import PCA9685, FakeBus, ServoRig
+from src.control.demo_machine import DemoMachine, MachineConfig
+from src.control.demo_run import FIELDS, LASER_AXES, Runner
+from src.sensing.calib import fit_affine_pointer
+from tools.check_demo_log import check
+from tools.score_demo_runs import score
+
+LIMITS = load_axis_limits(Path(__file__).parent / "fixtures" / "axis-limits-test.json")
+TRUE = lambda u, v: (330 - 0.2 * u, 290 + 0.15 * v)  # noqa: E731 pixel -> ticks
+INV = lambda p, t: ((330 - p) / 0.2, (t - 290) / 0.15)  # noqa: E731
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+class World:
+    def __init__(self, balls, bias=(0.0, 0.0), radius=10):
+        self.balls, self.bias, self.r = balls, bias, radius
+
+    def frame(self, rig, laser_on, visible=True):
+        img = np.full((180, 320, 3), 40, np.uint8)
+        if visible:
+            for u, v in self.balls:
+                yy, xx = np.ogrid[:180, :320]
+                img[(xx - u) ** 2 + (yy - v) ** 2 <= self.r ** 2] = (60, 200, 200)
+        if laser_on and "laser_pan" in rig.current:
+            su, sv = INV(rig.current["laser_pan"], rig.current["laser_tilt"])
+            su, sv = int(round(su + self.bias[0])), int(round(sv + self.bias[1]))
+            img[sv - 1:sv + 2, su - 1:su + 2] = (40, 40, 255)
+        return img
+
+    def detect(self, visible):
+        return [[u - self.r, v - self.r, u + self.r, v + self.r, 0.9] for u, v in self.balls] if visible else []
+
+
+def simulate(world, sequence=("A",), frames=30, hide=(), dwell=30.0):
+    clock = Clock()
+    pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+    pointer = fit_affine_pointer(pairs, "sim")
+    laser = FakeLaser()
+    interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
+    interlock.arm()
+    rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
+    rig.home(LASER_AXES)
+    machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell), pointer, lambda a: False)
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, FIELDS)
+    writer.writeheader()
+    state = {"visible": True}
+    runner = Runner(detect=lambda img: world.detect(state["visible"]), rig=rig, interlock=interlock,
+                    machine=machine, limits=LIMITS, writer=writer, clock=clock, log=lambda m: None)
+    machine.in_workspace = runner.in_workspace
+    for i in range(frames):
+        clock.t += 1 / 3
+        state["visible"] = i not in hide
+        image = world.frame(rig, laser.is_on, state["visible"])
+        runner.process(image, clock.t)
+        interlock.watchdog()
+    path = Path(tempfile.mkdtemp()) / "demo.csv"
+    path.write_text(stream.getvalue(), encoding="utf-8")
+    return path, laser, machine
+
+
+def read_rows(path):
+    with open(path, newline="", encoding="utf-8") as stream:
+        return list(csv.DictReader(stream))
+
+
+class DemoRunTest(unittest.TestCase):
+    def test_l1_accurate_pointing_scores_hits_and_log_passes(self):
+        path, laser, _ = simulate(World([(150, 100)]))
+        self.assertEqual(check(path)[0], [])
+        result = score(path, 0.5)
+        self.assertGreater(result["on_measured"], 3)
+        self.assertEqual(result["unobserved"], 0)
+        self.assertEqual(result["hit_rate"], 1.0)
+        self.assertIn("on", laser.states)
+
+    def test_positive_control_biased_laser_is_scored_as_miss(self):
+        path, _, _ = simulate(World([(150, 100)], bias=(8.0, 0.0)))
+        result = score(path, 0.5)
+        self.assertGreater(result["on_measured"], 3)
+        self.assertEqual(result["hit_rate"], 0.0)
+        self.assertGreater(result["err_ratio_mean"], 0.6)
+
+    def test_l2_occlusion_turns_laser_off_and_reacquires(self):
+        path, _, _ = simulate(World([(150, 100)]), frames=30, hide=range(10, 14))
+        rows = read_rows(path)
+        for i in range(10, 14):
+            self.assertEqual(rows[i]["laser_on"], "0")
+        result = score(path, 0.5)
+        self.assertEqual(result["reacquire_n"], 1)
+        after = rows[14:]
+        self.assertIn("1", [r["laser_on"] for r in after])
+        # accumulated ON budget (5 s, OFF gap < 3 s cooldown) then forces OFF
+        self.assertIn("max_on", [r["laser_reason"] for r in after])
+
+    def test_l3_points_a_then_b(self):
+        path, _, machine = simulate(World([(80, 100), (230, 100)]), sequence=("A", "B"), frames=40, dwell=2.0)
+        rows = read_rows(path)
+        roles_on = [r["role"] for r in rows if r["laser_on"] == "1"]
+        self.assertEqual(roles_on[0], "A")
+        self.assertEqual(roles_on[-1], "B")
+        self.assertEqual(machine.phase, "done")
+        self.assertEqual(score(path, 0.5)["hit_rate"], 1.0)
+
+    def test_check_demo_log_catches_corruption(self):
+        path, _, _ = simulate(World([(150, 100)]), frames=10)
+        rows = path.read_text().splitlines()
+        rows.pop(5)  # drop one row -> tick gap
+        bad = path.with_name("bad.csv")
+        bad.write_text("\n".join(rows) + "\n")
+        self.assertTrue(check(bad)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class CliGuardTest(unittest.TestCase):
+    def test_auto_arm_refused_without_dry_run(self):
+        from src.control.demo_run import parse_args
+
+        with self.assertRaises(SystemExit):
+            parse_args(["--csi", "--scenario", "L1", "--pointer", "x.json", "--auto-arm"])
+        args = parse_args(["--csi", "--scenario", "L1", "--pointer", "x.json", "--auto-arm", "--dry-run"])
+        self.assertTrue(args.auto_arm)

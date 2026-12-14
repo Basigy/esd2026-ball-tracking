@@ -1,0 +1,322 @@
+"""Fixed camera + laser tower demo runner (L1-L4). Run on the Pi beside the rig.
+
+    # dry run (fake PCA9685 bus, fake laser; camera/YOLO real if available)
+    python -m src.control.demo_run --dry-run --csi --scenario L1 --pointer configs/pointer-center.json
+    # real run (student only, beside the rig; type a + Enter to arm, q + Enter to quit)
+    python -m src.control.demo_run --csi --scenario L1 --pointer configs/pointer-center.json
+
+YOLO (native NCNN, configs/pi3-first.json) detects the balls. The laser moves
+OFF, turns ON only after arrival through hw.laser.LaserInterlock, and turns
+OFF at once when the target is lost. Hit measurement compares the OFF
+reference frame taken after arrival with later ON frames (src.sensing.spot).
+On exit: laser OFF, both towers ramp home, all PWM outputs OFF.
+"""
+
+import argparse
+import csv
+import json
+import subprocess
+import sys
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+
+from hw.laser import FakeLaser, LaserInterlock, Watchdog, open_laser, read_throttled
+from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
+from hw.pca9685 import PCA9685, ServoRig, open_bus
+from src.control.demo_machine import POINT, DemoMachine, MachineConfig
+from src.control.targets import Ball, TargetTracker
+from src.sensing.calib import AffinePointer
+
+SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",)}
+LASER_AXES = ("laser_pan", "laser_tilt")
+HEAD_AXES = ("head_pan", "head_tilt")
+SPOT_DELAY_S = 0.15  # ON frames received sooner than this after switch-on are not measured
+FIELDS = (
+    "t", "tick", "frame_ts", "u_px", "v_px", "r_px", "detected", "n_balls", "role", "phase", "event",
+    "aim_pan_tick", "aim_tilt_tick", "pan_tick", "tilt_tick", "head_pan_tick", "head_tilt_tick",
+    "laser_on", "laser_reason", "armed", "throttled", "proc_ms",
+    "spot_measured", "spot_found", "spot_u_px", "spot_v_px", "err_px", "err_ratio",
+)
+
+
+# -- frame sources -------------------------------------------------------------
+
+class LatestFrame:
+    """Keep only the newest frame (old frames would add latency)."""
+
+    def __init__(self):
+        self.cond = threading.Condition()
+        self.frame = None
+        self.closed = False
+        self.error = None
+        self.received = self.dropped = 0
+
+    def put(self, image, ts):
+        with self.cond:
+            if self.frame is not None:
+                self.dropped += 1
+            self.frame = (image, ts)
+            self.received += 1
+            self.cond.notify()
+
+    def close(self, error=None):
+        with self.cond:
+            self.closed, self.error = True, error
+            self.cond.notify_all()
+
+    def get(self, timeout):
+        with self.cond:
+            self.cond.wait_for(lambda: self.frame is not None or self.closed, timeout)
+            frame, self.frame = self.frame, None
+            if frame is None and self.closed:
+                raise EOFError(self.error or "input ended")
+            return frame
+
+
+def start_capture(args, buffer, stop, clock=time.monotonic):
+    def worker():
+        try:
+            from src.sensing.observe import open_source, resize_for_detection
+
+            source_args = argparse.Namespace(demo=False, csi=args.csi, usb=None, video=args.video)
+            with open_source(source_args) as (_, frames):
+                period = 1 / args.video_fps if args.video else 0
+                next_at = clock()
+                for image in frames:
+                    if stop.is_set():
+                        break
+                    if period:
+                        time.sleep(max(0.0, next_at - clock()))
+                        next_at += period
+                    buffer.put(resize_for_detection(image), clock())
+        except Exception as exc:  # reported by the main loop
+            buffer.close(exc)
+        else:
+            buffer.close()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    return thread
+
+
+def yolo_detector(args):
+    from src.sensing.native_ncnn import NcnnBallDetector
+    from src.sensing.run_profile import load_profile, model_hashes
+
+    profile = load_profile(args.profile)
+    weights = Path(profile["weights"])
+    hashes = model_hashes(weights, profile["model_files_sha256"])
+    detector = NcnnBallDetector(weights, profile["imgsz"], profile["confidence"], profile["threads"])
+    return detector.detect_all, {"profile": str(args.profile), "model_sha256": hashes, "ncnn": detector.version}
+
+
+# -- runner ----------------------------------------------------------------------
+
+def measure_spot(off_ref, image, ball):
+    from src.sensing.spot import detect_red_spot
+
+    h, w = image.shape[:2]
+    half = max(8.0, 2.5 * ball.r)
+    roi = (max(0, int(ball.u - half)), max(0, int(ball.v - half)),
+           min(w, int(ball.u + half) + 1), min(h, int(ball.v + half) + 1))
+    found = detect_red_spot(off_ref, image, roi)
+    if found is None:
+        return None
+    return found.point.u, found.point.v
+
+
+class Runner:
+    def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
+                 spot=measure_spot, log=print):
+        self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
+        self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
+        self.tracker = TargetTracker()
+        self.off_ref = None
+        self.tick = 0
+        self.start = clock()
+
+    def in_workspace(self, aim):
+        return aim is not None and all(
+            self.limits[axis].contains(value) for axis, value in zip(LASER_AXES, aim))
+
+    def process(self, image, frame_ts):
+        t0 = self.clock()
+        balls = [Ball.from_box(box) for box in self.detect(image)]
+        roles = self.tracker.update(balls)
+        laser_was_on_since = self.interlock.on_since
+        cmd = self.machine.step(t0, roles, frame_ts)
+        if cmd.take_off_ref:
+            # Taken after arrival + settle while the laser is OFF (state machine order).
+            self.off_ref = image.copy() if not self.interlock.on else None
+        if cmd.move_to is not None or cmd.go_home:
+            self.interlock.update(False, False, False)  # OFF before any motion
+            if cmd.go_home:
+                self.rig.home(LASER_AXES)
+            else:
+                self.rig.move(dict(zip(LASER_AXES, cmd.move_to)))
+            self.off_ref = None
+            self.machine.arrived(self.clock())
+        on, reason = self.interlock.update(
+            cmd.laser_wanted, self.in_workspace(cmd.aim), self.machine.phase == POINT)
+
+        spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
+                         and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT)
+        spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
+        err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
+        ball = cmd.ball
+        current = self.rig.current
+        self.writer.writerow({
+            "t": f"{t0 - self.start:.4f}", "tick": self.tick, "frame_ts": f"{frame_ts - self.start:.4f}",
+            "u_px": f"{ball.u:.1f}" if ball else "", "v_px": f"{ball.v:.1f}" if ball else "",
+            "r_px": f"{ball.r:.1f}" if ball else "", "detected": int(ball is not None), "n_balls": len(balls),
+            "role": cmd.role or "", "phase": self.machine.phase, "event": cmd.event,
+            "aim_pan_tick": f"{cmd.aim[0]:.1f}" if cmd.aim else "", "aim_tilt_tick": f"{cmd.aim[1]:.1f}" if cmd.aim else "",
+            "pan_tick": current.get("laser_pan", ""), "tilt_tick": current.get("laser_tilt", ""),
+            "head_pan_tick": current.get("head_pan", ""), "head_tilt_tick": current.get("head_tilt", ""),
+            "laser_on": int(on), "laser_reason": reason, "armed": int(self.interlock.armed),
+            "throttled": "" if self.interlock.throttled is None else hex(self.interlock.throttled),
+            "proc_ms": f"{(self.clock() - t0) * 1000:.1f}",
+            "spot_measured": int(spot_measured), "spot_found": int(spot is not None),
+            "spot_u_px": f"{spot[0]:.1f}" if spot else "", "spot_v_px": f"{spot[1]:.1f}" if spot else "",
+            "err_px": f"{err:.2f}" if err is not None else "",
+            "err_ratio": f"{err / ball.r:.3f}" if err is not None and ball.r > 0 else "",
+        })
+        if cmd.event:
+            self.log(f"[{t0 - self.start:7.2f}s] {cmd.event} -> {self.machine.phase} laser={reason}")
+        self.tick += 1
+
+
+def keyboard(interlock, stop, stream=sys.stdin):
+    """a = arm, x = disarm, q = quit (each followed by Enter)."""
+    for line in stream:
+        key = line.strip().lower()
+        if key == "a":
+            interlock.arm()
+            print("ARMED (laser may turn ON when every condition holds)", flush=True)
+        elif key == "x":
+            interlock.disarm()
+            print("DISARMED (laser OFF)", flush=True)
+        elif key == "q":
+            stop.set()
+            return
+
+
+def git_revision():
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                              timeout=2).stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--csi", action="store_true", help="Pi camera")
+    src.add_argument("--video", type=Path, help="recorded video (dry runs)")
+    p.add_argument("--video-fps", type=float, default=10.0)
+    p.add_argument("--scenario", choices=sorted(SCENARIOS), required=True)
+    p.add_argument("--pointer", type=Path, required=True, help="configs/pointer-<pose>.json from calib_capture")
+    p.add_argument("--limits", type=Path, default=DEFAULT_LIMITS_PATH)
+    p.add_argument("--profile", type=Path, default=Path("configs/pi3-first.json"))
+    p.add_argument("--dwell-s", type=float, default=4.0)
+    p.add_argument("--duration-s", type=float, default=60.0)
+    p.add_argument("--out", type=Path, default=None)
+    p.add_argument("--dry-run", action="store_true", help="fake PCA9685 bus and fake laser")
+    p.add_argument("--auto-arm", action="store_true", help="dry runs only: arm without a key press")
+    p.add_argument("--hit-ratio", type=float, default=0.5,
+                   help="ASSUMPTION pending student approval; logged in meta only, not used for control")
+    args = p.parse_args(argv)
+    if args.auto_arm and not args.dry_run:
+        p.error("--auto-arm is allowed only with --dry-run")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = args.out or Path("logs/raw") / f"demo-{args.scenario}-{stamp}{'-dry' if args.dry_run else ''}"
+    out.mkdir(parents=True, exist_ok=False)
+    try:
+        limits = load_axis_limits(args.limits, axes=LASER_AXES)
+    except LimitError as exc:
+        sys.exit(f"Refusing to start: {exc}")
+    try:
+        head = load_axis_limits(args.limits, axes=HEAD_AXES)
+    except LimitError as exc:
+        head = {}
+        print(f"WARNING camera tower not driven ({exc}); its PWM stays OFF", flush=True)
+    pointer = AffinePointer.from_json(json.loads(args.pointer.read_text(encoding="utf-8")))
+    detect, detector_meta = yolo_detector(args)
+
+    bus = open_bus(args.dry_run)
+    pca = PCA9685(bus)
+    rig = ServoRig(pca, {**limits, **head})
+    laser_out = open_laser(args.dry_run)
+    throttle = read_throttled
+    if args.dry_run:
+        try:
+            read_throttled()
+        except Exception:
+            throttle = lambda: 0  # noqa: E731 - no vcgencmd off the Pi
+    interlock = LaserInterlock(laser_out, throttle_reader=throttle)
+    machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s),
+                          pointer, lambda aim: False)
+    meta = {"scenario": args.scenario, "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
+            "pointer": pointer.to_json(), "limits": {k: vars(v) for k, v in rig.limits.items()},
+            "dwell_s": args.dwell_s, "hit_ratio_assumption": args.hit_ratio, "spot_delay_s": SPOT_DELAY_S,
+            "machine": vars(machine.config), **detector_meta}
+    (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
+
+    stop = threading.Event()
+    buffer = LatestFrame()
+    watchdog = Watchdog(interlock)
+    with (out / "demo.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, FIELDS)
+        writer.writeheader()
+        runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer)
+        machine.in_workspace = runner.in_workspace
+        try:
+            pca.start()
+            rig.home()  # both towers; unknown start position jumps once to home
+            watchdog.start()
+            if args.auto_arm:
+                interlock.arm()
+            else:
+                threading.Thread(target=keyboard, args=(interlock, stop), daemon=True).start()
+                print("Ready. Type a + Enter to ARM, x + Enter to DISARM, q + Enter to quit.", flush=True)
+            start_capture(args, buffer, stop)
+            deadline = time.monotonic() + args.duration_s
+            while not stop.is_set() and time.monotonic() < deadline and machine.phase != "done":
+                try:
+                    frame = buffer.get(timeout=0.3)
+                except EOFError:
+                    break
+                if frame is None:
+                    interlock.update(False, False, False)  # no fresh frame -> OFF
+                    continue
+                runner.process(*frame)
+        except KeyboardInterrupt:
+            print("Interrupted", flush=True)
+        finally:
+            stop.set()
+            interlock.close()
+            watchdog.stop()
+            try:
+                rig.home()
+            except Exception as exc:  # still release below
+                print(f"WARNING home failed: {exc}", flush=True)
+            rig.release()
+            if hasattr(laser_out, "close"):
+                laser_out.close()
+            print(f"Laser OFF, towers home, PWM OFF. Log: {out}", flush=True)
+            if buffer.error:
+                print(f"Input error: {buffer.error}", flush=True)
+            if isinstance(laser_out, FakeLaser):
+                print(f"(dry run) fake laser ON count: {laser_out.states.count('on')}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
