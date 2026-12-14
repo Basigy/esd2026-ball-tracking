@@ -40,7 +40,9 @@ class ProbeTest(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("REFUSED" in m for m in messages))
         self.assertIsNone(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"])
-        self.assertEqual(bus.channel_ticks(0), 410)
+        lows = [v for (_, reg, v) in bus.writes if reg == LED0 + 2]
+        highs = [v for (_, reg, v) in bus.writes if reg == LED0 + 3 and v != 0x10]
+        self.assertEqual(max(lo | (hi << 8) for lo, hi in zip(lows, highs)), 410)  # never beyond envelope
 
     def test_home_key_records_home(self):
         path, _, pca = setup()
