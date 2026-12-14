@@ -128,5 +128,21 @@ class EnvelopeEdgeTest(unittest.TestCase):
         self.assertEqual(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"], HI)
 
 
+class ChosenLimitTest(unittest.TestCase):
+    def test_c_records_current_without_backoff(self):
+        path, _, pca = setup()
+        result = probe(pca, "head_pan", 2, 307, ["-4", "c"], path, out=lambda m: None, sleep=lambda s: None)
+        self.assertEqual(result, ("min_tick", 287))
+        entry = json.loads(path.read_text())["axes"]["head_pan"]
+        self.assertEqual((entry["channel"], entry["min_tick"]), (2, 287))
+        self.assertIn("choice", entry["min_source"])
+
+    def test_c_needs_a_direction(self):
+        path, _, pca = setup()
+        messages = []
+        self.assertIsNone(probe(pca, "head_pan", 2, 307, ["c", "q"], path, out=messages.append))
+        self.assertIsNone(json.loads(path.read_text())["axes"]["head_pan"]["min_tick"])
+
+
 if __name__ == "__main__":
     unittest.main()

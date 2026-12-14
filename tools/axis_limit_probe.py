@@ -9,6 +9,8 @@ Keys (then Enter):  +  step +5     -  step -5     +4 / -4  four 5-tick steps, 0.
                     s  STALL seen (buzz, strain, hits the frame, cable pulls)
                     e  no stall, but the envelope refused the next step: record the
                        current tick as this direction's limit (no back-off)
+                    c  no stall, but enough range: record the current tick as this
+                       direction's limit (student's choice, no back-off)
                     q  quit without recording a limit
 Use +N only in the free middle range; near a limit go back to single steps.
 On s: limit = last normal tick backed off by 10 ticks toward the start; the
@@ -110,6 +112,15 @@ def probe(pca, axis, channel, start, keys, limits_path, out=print, sleep=time.sl
                 source = "max_source" if last_dir > 0 else "min_source"
                 update_limits(limits_path, axis, channel=channel, **{field: current, source: "envelope, no stall"})
                 out(f"{field} = {current} recorded (envelope edge, no stall). Probe stopped.")
+                return field, current
+            elif key == "c":
+                if last_dir == 0:
+                    out("Step in the direction you want to limit first, then c.")
+                    continue
+                field = "max_tick" if last_dir > 0 else "min_tick"
+                source = "max_source" if last_dir > 0 else "min_source"
+                update_limits(limits_path, axis, channel=channel, **{field: current, source: "student choice, no stall"})
+                out(f"{field} = {current} recorded (chosen range, no stall). Probe stopped.")
                 return field, current
             elif key == "q":
                 out("Quit; no limit recorded.")
