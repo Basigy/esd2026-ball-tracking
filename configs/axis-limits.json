@@ -14,8 +14,8 @@
       "channel": 1,
       "min_tick": 260,
       "max_tick": 467,
-      "home_tick": null,
-      "measured_at": "2026-12-14 23:46",
+      "home_tick": 428,
+      "measured_at": "2026-12-15 00:58",
       "max_source": "provisional: student reported last moving tick 477 (+ = down), -10 back-off applied by agent assumption; joint binds intermittently",
       "min_source": "provisional: student choice, moves beyond 260 but not needed; no stall"
     },
