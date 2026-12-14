@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" role="img" aria-label="B 배치 목재 베이스 첫 고정 위치. 공을 향하는 앞쪽에 공통 카메라 타워, 뒤쪽에 Pi와 PCA9685, 타워 아래에 가로 발. 레이저 타워는 메인 목재가 아닌 카메라의 움직이는 상판에 장착한다.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" role="img" aria-label="학생 정정으로 대체된 과거 한 타워 배치 그림. 현재는 카메라와 레이저 두 타워를 각각 목재에 고정한다.">
   <rect width="1100" height="720" fill="#f8fafc"/>
-  <text x="55" y="58" font-size="31" font-weight="700" fill="#12233f">목재 베이스: 지금 고정할 곳</text>
-  <text x="55" y="89" font-size="17" fill="#536581">구멍 간격은 반드시 실제 하판을 대고 표시 · 숫자는 위치 관계 설명</text>
+  <text x="55" y="58" font-size="31" font-weight="700" fill="#b42318">대체된 1타워 배치 · 이번 제작에 사용하지 않음</text>
+  <text x="55" y="89" font-size="17" fill="#536581">현재는 검은 타워 2개를 목재에 각각 고정 · two-tower-drill-map-2026-12-14.svg 참고</text>
   <text x="55" y="153" font-size="23" font-weight="700" fill="#c76b16">공과 시연 공간 ← 앞</text>
   <rect x="130" y="250" width="835" height="255" rx="16" fill="#d6ac78" stroke="#805631" stroke-width="4"/>
   <text x="770" y="281" font-size="22" font-weight="700" fill="#503b29">긴 목재</text>
