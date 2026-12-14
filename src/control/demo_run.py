@@ -29,7 +29,7 @@ from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineC
 from src.control.targets import Ball, TargetTracker
 from src.sensing.calib import AffinePointer, fit_depth_pointer
 
-SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",)}
+SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",), "TRAIN": ("A",)}
 LASER_AXES = ("laser_pan", "laser_tilt")
 HEAD_AXES = ("head_pan", "head_tilt")
 SPOT_DELAY_S = 0.15  # ON frames received sooner than this after switch-on are not measured
@@ -118,6 +118,10 @@ SPOT_BORDER_PX = 8  # agent assumption: full-frame fallback ignores this border
 # Spot not in view for HUNT_AFTER measured frames: probe tilt around the aim (laser OFF while moving).
 # Rig 2026-12-15 02:56: right pose, aim tilt 384 put the spot out of view (student: "up/down is the problem").
 HUNT_AFTER = 2
+SPOT_LEARN_RATIO = 2.5   # agent assumption: spots this close to the ball are at its depth
+# TRAIN: probe aims around each ball placement, as pixel offsets in ball radii (du, dv),
+# turned into ticks through the current pointer so the spread suits any distance.
+PROBES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1))
 HUNT_TILT = (-15, 15, -30, 30, -45, 45)   # agent assumption; + = down
 
 
@@ -208,7 +212,7 @@ class Search:
 class Runner:
     def __init__(self, *, detect, rig, interlock, machine, limits, writer, clock=time.monotonic,
                  spot=measure_spot, log=print, approach=None, search=None, snapshot=None, learner=None,
-                 view=None):
+                 view=None, train=False):
         self.detect, self.rig, self.interlock, self.machine = detect, rig, interlock, machine
         self.approach = approach  # {axis: ticks}: final motion from one side (binding joints)
         self.search = search
@@ -220,6 +224,8 @@ class Runner:
         self._hunt = None   # (role, base aim, next index)
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
+        self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
+        self._probe, self._probe_miss = None, 0
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -275,23 +281,67 @@ class Runner:
         return ""
 
     def _learn(self, cmd, spot):
-        """Add one sample per aim once the measured spot is within the refine tolerance."""
+        """Add one sample per aim: the observed spot pixel and the ticks that put it there.
+
+        Spots within SPOT_LEARN_RATIO x radius of the ball lie at about the ball's depth,
+        so every correction and probe (not only the final hit) teaches the pointer.
+        """
         learner = self.search.pose.learner if self.search is not None else self.learner
         ball, aim = cmd.ball, self.machine.aim
         if learner is None or spot is None or ball is None or aim is None or cmd.phase != POINT:
             return ""
         if (cmd.role, aim) == self._learned_aim:
             return ""
-        if ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5 > self.machine.config.refine_tol_ratio * ball.r:
+        if ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5 > SPOT_LEARN_RATIO * ball.r:
             return ""
-        pointer = self.machine.pointer
-        want, got = pointer.to_ticks(ball.u, ball.v, ball.r), pointer.to_ticks(spot[0], spot[1], ball.r)
-        hit = (aim[0] + want[0] - got[0], aim[1] + want[1] - got[1])
-        self.machine.pointer = learner.add((ball.u, ball.v, ball.r, *hit))
+        self.machine.pointer = learner.add((spot[0], spot[1], ball.r, aim[0], aim[1]))
         if self.search is not None:
             self.search.pose.pointer = self.machine.pointer
         self._learned_aim = (cmd.role, aim)
         return f"learn{len(self.machine.pointer.samples)}"
+
+    def _probe_step(self, spot_measured, spot, cmd, learned):
+        """TRAIN: after the first learned spot of a target, visit PROBES around that aim."""
+        if not self.train or cmd.phase != POINT or self.machine.aim is None:
+            return ""
+        if self._probe is None or self._probe[0] != cmd.role:
+            if not learned:
+                return ""
+            self._probe = (cmd.role, self.machine.aim, 0)
+            self._probe_miss = 0
+        role, base, index = self._probe
+        if index >= len(PROBES):
+            return ""
+        if not learned:
+            # advance when the spot was measured but gave no sample (missing or too far from the ball)
+            if spot_measured:
+                self._probe_miss += 1
+            if self._probe_miss < (1 if spot is not None else HUNT_AFTER):
+                return ""
+        ball, pointer = cmd.ball, self.machine.pointer
+        if ball is None:
+            return ""
+        center = pointer.to_ticks(ball.u, ball.v, ball.r)
+        while index < len(PROBES):
+            du, dv = PROBES[index]
+            index += 1
+            self._probe = (role, base, index)
+            off = pointer.to_ticks(ball.u + du * ball.r, ball.v + dv * ball.r, ball.r)
+            aim = self.machine.nudge(self.clock(), (base[0] + off[0] - center[0], base[1] + off[1] - center[1]),
+                                     f"probe{index}")
+            if aim is not None:
+                self.interlock.update(False, False, False)  # OFF before any motion
+                self.interlock.new_target()
+                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self.approach)
+                self.off_ref = None
+                self.machine.arrived(self.clock())
+                self._probe_miss = 0
+                return f"probe{index}({du:+d}r,{dv:+d}r)"
+        return ""
+
+    @property
+    def probing(self):
+        return self.train and self._probe is not None and self._probe[2] < len(PROBES)
 
     def _search_step(self, now, cmd):
         """Advance to the next camera pose when nothing usable was seen for look_s."""
@@ -356,12 +406,16 @@ class Runner:
             self._search_step(t0, cmd)
         if cmd.event and "confirmed" in cmd.event:
             self._hunt, self._miss, self._spot_seen = None, 0, False
+            self._probe, self._probe_miss = None, 0
         learned = self._learn(cmd, spot)
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
         current = dict(self.rig.current)
         phase = self.machine.phase  # phase when this frame was taken (before a refine move)
-        refined = self.machine.refine(self.clock(), spot, ball) if spot else None
+        probed = self._probe_step(spot_measured, spot, cmd, learned)
+        refined = None
+        if spot and not probed and not self.probing:
+            refined = self.machine.refine(self.clock(), spot, ball)
         if refined is not None:
             self.interlock.update(False, False, False)  # OFF before any motion
             self.interlock.new_target()  # each ON stretch between corrections gets its own 5 s budget
@@ -372,7 +426,9 @@ class Runner:
             self.off_ref = None
             self.machine.arrived(self.clock())
             cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
-        if refined is None:
+        if probed:
+            cmd.event = (cmd.event + " " if cmd.event else "") + probed
+        if refined is None and not probed and not self.probing:
             hunted = self._hunt_step(spot_measured, spot, cmd)
             if hunted:
                 cmd.event = (cmd.event + " " if cmd.event else "") + hunted
@@ -539,7 +595,8 @@ def main(argv=None):
         except Exception:
             throttle = lambda: 0  # noqa: E731 - no vcgencmd off the Pi
     interlock = LaserInterlock(laser_out, throttle_reader=throttle)
-    machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s, refine_max=args.refine_max),
+    machine = DemoMachine(MachineConfig(sequence=SCENARIOS[args.scenario], dwell_s=args.dwell_s, refine_max=args.refine_max,
+                                        train=args.scenario == "TRAIN"),
                           pointer, lambda aim: False)
     meta = {"scenario": args.scenario, "refine_max": args.refine_max, "learn": not args.no_learn,
             "learned_samples_at_start": [len(q.pointer.samples) if q.learner else 0 for q in poses], "dry_run": args.dry_run, "git": git_revision(), "started": stamp,
@@ -563,7 +620,7 @@ def main(argv=None):
         writer.writeheader()
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
                         approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
-                        learner=poses[0].learner)
+                        learner=poses[0].learner, train=args.scenario == "TRAIN")
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()

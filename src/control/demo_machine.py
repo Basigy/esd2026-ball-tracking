@@ -25,6 +25,8 @@ class MachineConfig:
     refine_max: int = 8               # keep correcting until the hit tolerance (safety cap); student 02:4x
     refine_tol_ratio: float = 0.3     # assumption: correct when spot error > 30 % of radius (hit = 50 %)
     clamp_margin_ticks: float = 30.0  # aim estimated just past the limits: clamp inside and let refine decide
+    train: bool = False               # TRAIN: after each dwell wait for the ball to be moved, never finish
+    train_moved_ratio: float = 1.5    # a placement is new once the ball moved > 1.5 radius
 
 
 @dataclass
@@ -57,6 +59,7 @@ class DemoMachine:
     lost_at: float | None = None
     events: list = field(default_factory=list)
     refines: int = 0
+    trained: object = None
 
     @property
     def role(self):
@@ -127,6 +130,9 @@ class DemoMachine:
             cmd.move_to = self.aim if self.phase == MOVE else None
             return cmd
 
+        if self.config.train and self.trained is not None and ball is not None and self.phase in (WAIT, CONFIRM):
+            if hypot(ball.u - self.trained.u, ball.v - self.trained.v) <= self.config.train_moved_ratio * ball.r:
+                ball = None  # same placement as the last trained one: wait for the student to move it
         if self.phase == WAIT:
             if ball is not None:
                 self.anchor, self.count = ball, 1
@@ -168,6 +174,9 @@ class DemoMachine:
             elif hypot(ball.u - self.aimed_ball.u, ball.v - self.aimed_ball.v) > self.config.moved_tol_ratio * ball.r:
                 self.anchor, self.count = ball, 1
                 cmd.event = self._go(CONFIRM, now, "moved")
+            elif now - self.since >= self.config.dwell_s and self.config.train:
+                self.trained = ball
+                cmd.event = self._go(WAIT, now, "train_next")
             elif now - self.since >= self.config.dwell_s:
                 self._sequence_step_done = True
                 last = self.index + 1 >= len(self.config.sequence)

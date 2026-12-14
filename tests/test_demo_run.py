@@ -397,7 +397,7 @@ class LearnTest(unittest.TestCase):
         for learned, plain in zip(errors[1:], baseline[1:]):
             self.assertLess(learned, 0.7 * plain)  # every later first shot is clearly better
         self.assertLess(errors[2], 0.5)          # same distance as run 1: first shot already hits
-        self.assertEqual(len(learner.pointer.samples), 4)
+        self.assertGreaterEqual(len(learner.pointer.samples), 4)  # every near spot is a sample
         self.assertGreater(learner.pointer.k[0], 0.3)  # learned a positive parallax slope (true 1.0)
 
     def test_positive_control_without_learning_keeps_missing(self):
@@ -491,3 +491,74 @@ class LiveViewTest(unittest.TestCase):
                 self.assertIn(b'src="/stream"', resp.read())
         finally:
             view.close()
+
+
+def train_session(placements, frames_each=30, learner=None):
+    from src.control.demo_run import Learner
+
+    pairs = [(u, v, *TRUE(u, v)) for u, v in [(160, 90), (80, 40), (240, 40), (80, 140), (240, 140)]]
+    base = fit_affine_pointer(pairs, "sim")
+    learner = learner or Learner(base, 10.0)
+    clock = Clock()
+    laser = FakeLaser()
+    interlock = LaserInterlock(laser, clock=clock, throttle_reader=lambda: 0)
+    interlock.arm()
+    rig = ServoRig(PCA9685(FakeBus(), sleep=lambda s: None), LIMITS, sleep=lambda s: None, warn=lambda m: None)
+    rig.home(LASER_AXES)
+    machine = DemoMachine(MachineConfig(sequence=("A",), dwell_s=1.0, train=True), learner.pointer, lambda a: False)
+    stream = io.StringIO()
+    writer = csv.DictWriter(stream, FIELDS)
+    writer.writeheader()
+    worlds = [DepthWorld(ball, radius) for ball, radius in placements]
+    state = {"world": worlds[0]}
+    runner = Runner(detect=lambda img: state["world"].detect(True), rig=rig, interlock=interlock, machine=machine,
+                    limits=LIMITS, writer=writer, clock=clock, log=lambda m: None, learner=learner, train=True)
+    machine.in_workspace = runner.in_workspace
+    for world in worlds:
+        state["world"] = world
+        for _ in range(frames_each):
+            clock.t += 1 / 3
+            runner.process(world.frame(rig, laser.is_on), clock.t)
+            interlock.watchdog()
+    return learner, [r for r in csv.DictReader(io.StringIO(stream.getvalue()))]
+
+
+class TrainTest(unittest.TestCase):
+    PLACEMENTS = [((150, 100), 16), ((110, 80), 12), ((200, 120), 14), ((130, 60), 18)]
+
+    def test_train_probes_each_placement_and_collects_many_samples(self):
+        learner, rows = train_session(self.PLACEMENTS)
+        events = " ".join(r["event"] for r in rows)
+        self.assertEqual(events.count("train_next"), len(self.PLACEMENTS))
+        self.assertIn("probe6", events)
+        self.assertGreaterEqual(len(learner.pointer.samples), 4 * len(self.PLACEMENTS))
+        self.assertTrue(all(r["laser_on"] == "0" for r in rows if r["phase"] in ("move", "settle")))
+
+    def test_trained_pointer_first_shot_beats_untrained_at_a_new_placement(self):
+        from src.control.demo_run import Learner
+
+        learner, _ = train_session(self.PLACEMENTS)
+        new = ((170, 90), 15)
+        trained = Learner(learner.base, 10.0)
+        trained.pointer = learner.pointer
+        pan, tilt = learner.pointer.to_ticks(new[0][0], new[0][1], new[1])
+        plain = learner.base.to_ticks(*new[0])
+        world = DepthWorld(*new)
+        true_pan = TRUE(*new[0])[0] + world.shift[0]   # spot = INV(pan - shift)
+        true_tilt = TRUE(*new[0])[1] + world.shift[1]
+        trained_err = ((pan - true_pan) ** 2 + (tilt - true_tilt) ** 2) ** 0.5
+        plain_err = ((plain[0] - true_pan) ** 2 + (plain[1] - true_tilt) ** 2) ** 0.5
+        self.assertGreater(plain_err, 3.0)                 # premise: untrained aim is off at this depth
+        self.assertLess(trained_err, 0.3 * plain_err)      # training removed most of it
+
+
+class LoneBallRoleTest(unittest.TestCase):
+    def test_single_role_survives_a_jump_but_two_roles_keep_the_gate(self):
+        from src.control.targets import Ball, TargetTracker
+
+        tracker = TargetTracker()
+        tracker.update([Ball(150, 100, 15, 0.9)])
+        self.assertIn("A", tracker.update([Ball(40, 60, 15, 0.9)]))        # moved by hand: still A
+        two = TargetTracker()
+        two.update([Ball(80, 100, 15, 0.9), Ball(230, 100, 15, 0.9)])
+        self.assertEqual(two.update([Ball(150, 20, 15, 0.9)]), {})          # positive control: gate holds
