@@ -120,6 +120,14 @@ class DemoRunTest(unittest.TestCase):
         self.assertIn("refine1", events)
         self.assertEqual(check(path)[0], [])  # the refine row must not look like "ON in settle"
 
+    def test_far_miss_outside_the_ball_roi_is_found_and_refined(self):
+        # spot 4 r away: outside the 2.5 r ball ROI but inside the frame
+        path, _, _ = simulate(World([(150, 100)], bias=(40.0, 0.0)))
+        result = score(path, 0.5)
+        self.assertGreater(result["first_shot_err_ratio"], 3.0)  # premise: found far away
+        self.assertGreaterEqual(result["refines"], 1)
+        self.assertEqual(result["final_hit_rate"], 1.0)
+
     def test_refine_never_moves_with_the_laser_on(self):
         import hw.pca9685 as pmod
         lasers, moves = [], []
