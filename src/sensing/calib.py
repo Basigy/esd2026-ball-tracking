@@ -175,9 +175,11 @@ class DepthPointer:
     the ball's distance. The ball radius r [px] is a proxy for 1/distance, and
     the parallax angle is about proportional to 1/distance, i.e. linear in r:
 
-        ticks = affine(u, v) + offset + k * (r - r0)
+        ticks = affine(u, v) + offset + k * (r - r0) + ku * (u - 160) + kv * (v - 90)
 
-    offset and k are learned online from confirmed hits (ridge regression toward
+    ku/kv let many samples bend the calibration's pixel scale (the affine part
+    was fitted at one depth). All terms are learned online from confirmed hits and
+    observed spots near the ball (ridge regression toward
     zero, so a few samples cannot swing the aim far). r0 = ball radius at the
     calibration that produced the affine part.
     """
@@ -187,6 +189,8 @@ class DepthPointer:
     offset: tuple[float, float] = (0.0, 0.0)
     k: tuple[float, float] = (0.0, 0.0)
     samples: tuple = ()
+    ku: tuple[float, float] = (0.0, 0.0)
+    kv: tuple[float, float] = (0.0, 0.0)
 
     @property
     def pose(self):
@@ -195,15 +199,20 @@ class DepthPointer:
     def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
         pan, tilt = self.base.to_ticks(u, v)
         dr = 0.0 if r is None else r - self.r0
-        return pan + self.offset[0] + self.k[0] * dr, tilt + self.offset[1] + self.k[1] * dr
+        du, dv = u - U_CENTER, v - V_CENTER
+        return (pan + self.offset[0] + self.k[0] * dr + self.ku[0] * du + self.kv[0] * dv,
+                tilt + self.offset[1] + self.k[1] * dr + self.ku[1] * du + self.kv[1] * dv)
 
     def to_json(self) -> dict:
         return {**self.base.to_json(), "r0": self.r0, "offset": list(self.offset), "k": list(self.k),
-                "learned_samples": [list(x) for x in self.samples]}
+                "ku": list(self.ku), "kv": list(self.kv), "learned_samples": [list(x) for x in self.samples]}
+
+
+U_CENTER, V_CENTER = 160.0, 90.0  # 320x180 detection frame
 
 
 def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float = 0.05,
-                      r_scale: float = 10.0) -> DepthPointer:
+                      r_scale: float = 10.0, px_scale: float = 100.0, px_ridge: float = 2.0) -> DepthPointer:
     """samples: (u, v, r, pan_hit, tilt_hit) where the laser actually hit the ball center.
 
     Ridge-regress the residual (hit - affine) on [1, (r - r0) / r_scale]. With no
@@ -219,8 +228,13 @@ def fit_depth_pointer(base: AffinePointer, r0: float, samples, *, ridge: float =
         raise CalibrationError("Learned samples must be finite")
     pred = np.array([base.to_ticks(u, v) for u, v in data[:, :2]])
     residual = data[:, 3:5] - pred
-    x = np.column_stack([np.ones(len(data)), (data[:, 2] - r0) / r_scale])
-    coeffs = np.linalg.solve(x.T @ x + ridge * np.eye(2), x.T @ residual)
+    x = np.column_stack([np.ones(len(data)), (data[:, 2] - r0) / r_scale,
+                         (data[:, 0] - U_CENTER) / px_scale, (data[:, 1] - V_CENTER) / px_scale])
+    # pixel-scale terms are held back harder: they need samples spread over the frame
+    penalty = np.diag([ridge, ridge, px_ridge, px_ridge])
+    coeffs = np.linalg.solve(x.T @ x + penalty, x.T @ residual)
     offset = (float(coeffs[0, 0]), float(coeffs[0, 1]))
     k = (float(coeffs[1, 0]) / r_scale, float(coeffs[1, 1]) / r_scale)
-    return DepthPointer(base, float(r0), offset, k, tuple(tuple(r) for r in rows))
+    ku = (float(coeffs[2, 0]) / px_scale, float(coeffs[2, 1]) / px_scale)
+    kv = (float(coeffs[3, 0]) / px_scale, float(coeffs[3, 1]) / px_scale)
+    return DepthPointer(base, float(r0), offset, k, tuple(tuple(r) for r in rows), ku, kv)
