@@ -16,9 +16,9 @@ def main():
 
     camera = Picamera2()
     try:
-        sensor = widest_sensor_setting(camera.sensor_modes)
+        sensor = widest_sensor_setting(camera.sensor_modes, prefer_detail=True)
         config = camera.create_still_configuration(
-            main={"size": (640, 360), "format": "RGB888"},
+            main={"size": (4608, 2592), "format": "RGB888"},
             sensor=sensor, queue=False,
         )
         camera.configure(config)

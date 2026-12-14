@@ -21,6 +21,7 @@ class Frame:
     index: int
     received_at: float
     image: np.ndarray
+    display_image: np.ndarray | None = None
 
 
 class FrameBuffer:
@@ -57,7 +58,7 @@ class FrameBuffer:
             return self.pending.popleft() if self.pending else None
 
 
-def capture(args, buffer, stop, start):
+def capture(args, buffer, stop, start, high_res_preview=False):
     video_writer = None
     try:
         with open_source(args) as (_, frames), (args.out / "capture.csv").open(
@@ -71,12 +72,16 @@ def capture(args, buffer, stop, start):
                 wait = max(0, deadline - monotonic()) if args.video else 0
                 if stop.wait(wait):
                     break
-                image = next(frames, None)
-                if image is None:
+                source_image = next(frames, None)
+                if source_image is None:
                     break
                 received_at = monotonic()
-                image = resize_for_detection(image)
-                buffer.put(Frame(index, received_at, image))
+                display_image = (
+                    resize_for_detection(source_image, max_width=640)
+                    if high_res_preview else None
+                )
+                image = resize_for_detection(source_image)
+                buffer.put(Frame(index, received_at, image, display_image))
                 height, width = image.shape[:2]
                 writer.writerow((index, received_at - start, width, height))
                 if args.record:
@@ -107,6 +112,16 @@ def capture(args, buffer, stop, start):
             video_writer.release()
 
 
+def box_for_display(box, detection_image, display_image):
+    if box is None:
+        return None
+    source_h, source_w = detection_image.shape[:2]
+    display_h, display_w = display_image.shape[:2]
+    x1, y1, x2, y2, confidence = box
+    return (x1 * display_w / source_w, y1 * display_h / source_h,
+            x2 * display_w / source_w, y2 * display_h / source_h, confidence)
+
+
 def run(args, hashes, preview=None):
     predict, runtime = load_predictor(args)
     # Model setup should not be counted as a delay caused by the input buffer.
@@ -121,7 +136,7 @@ def run(args, hashes, preview=None):
     ages = []
     processed = detected = 0
     start = monotonic()
-    reader = Thread(target=capture, args=(args, buffer, stop, start), daemon=True)
+    reader = Thread(target=capture, args=(args, buffer, stop, start, preview is not None), daemon=True)
     reader.start()
     try:
         with (args.out / "stream.csv").open("w", newline="", encoding="utf-8") as stream:
@@ -135,7 +150,9 @@ def run(args, hashes, preview=None):
                 box, _ = predict(frame.image)
                 elapsed = (monotonic() - t0) * 1000
                 if preview is not None:
-                    preview.publish(frame.index, frame.image, box, elapsed)
+                    display = frame.display_image if frame.display_image is not None else frame.image
+                    preview.publish(frame.index, display,
+                                    box_for_display(box, frame.image, display), elapsed)
                 height, width = frame.image.shape[:2]
                 row = dict(frame_id=frame.index, received_elapsed_s=frame.received_at - start,
                            age_at_start_ms=ages[-1], processing_ms=elapsed,

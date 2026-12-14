@@ -19,6 +19,10 @@ class CameraSensorModeChecks(unittest.TestCase):
             widest_sensor_setting(modes),
             {"output_size": (2304, 1296), "bit_depth": 10},
         )
+        self.assertEqual(
+            widest_sensor_setting(modes, prefer_detail=True),
+            {"output_size": (4608, 2592), "bit_depth": 10},
+        )
 
     def test_rejects_unreported_crop_instead_of_silently_zooming(self):
         with self.assertRaisesRegex(RuntimeError, "crop limits"):

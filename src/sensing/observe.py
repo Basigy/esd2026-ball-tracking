@@ -19,7 +19,7 @@ from .ball import Ball, HsvBallDetector, HsvConfig
 
 
 CAPTURE_SIZE = (320, 240)
-CSI_CAPTURE_SIZE = (320, 180)
+CSI_CAPTURE_SIZE = (640, 360)
 DEFAULT_FRAMES = 120
 LOG_FIELDS = (
     "tick", "read_elapsed_s", "width_px", "height_px",
@@ -53,8 +53,8 @@ def csi_frames(camera):
         yield camera.capture_array("main")
 
 
-def widest_sensor_setting(sensor_modes):
-    """Keep the widest sensor crop, using its least costly readout mode."""
+def widest_sensor_setting(sensor_modes, prefer_detail=False):
+    """Keep the widest crop; choose fast video or detailed still readout."""
     candidates = []
     for mode in sensor_modes:
         crop = mode.get("crop_limits")
@@ -65,7 +65,7 @@ def widest_sensor_setting(sensor_modes):
         crop_area = crop[2] * crop[3]
         output_area = size[0] * size[1]
         if crop_area > 0 and output_area > 0:
-            candidates.append((crop_area, -output_area, mode))
+            candidates.append((crop_area, output_area if prefer_detail else -output_area, mode))
     if not candidates:
         raise RuntimeError("CSI camera did not report usable sensor crop limits")
     best = max(candidates, key=lambda item: item[:2])[2]
