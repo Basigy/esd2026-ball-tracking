@@ -28,11 +28,12 @@
     },
     "head_tilt": {
       "channel": 3,
-      "min_tick": null,
+      "min_tick": 105,
       "max_tick": 190,
       "home_tick": 160,
       "measured_at": "2026-12-15 00:02",
-      "max_source": "student choice, no stall (recorded as min_tick at 00:02 by the c-key side bug; moved to max by agent at 00:03 because 190 > home 160)"
+      "max_source": "student choice, no stall (recorded as min_tick at 00:02 by the c-key side bug; moved to max by agent at 00:03 because 190 > home 160)",
+      "min_source": "student statement at 2026-12-15 00:04: upper-side limit 105 (original c record overwritten by the c-key side bug); no stall reported"
     }
   }
 }
