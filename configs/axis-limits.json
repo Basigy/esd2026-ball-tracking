@@ -27,11 +27,12 @@
       "measured_at": null
     },
     "head_tilt": {
-      "channel": null,
+      "channel": 3,
       "min_tick": null,
-      "max_tick": null,
-      "home_tick": null,
-      "measured_at": null
+      "max_tick": 190,
+      "home_tick": 160,
+      "measured_at": "2026-12-15 00:02",
+      "max_source": "student choice, no stall (recorded as min_tick at 00:02 by the c-key side bug; moved to max by agent at 00:03 because 190 > home 160)"
     }
   }
 }
