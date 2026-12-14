@@ -6,7 +6,7 @@
 
 - 카메라 타워 (CH2·CH3) 는 home에 고정하고, 레이저 타워 (CH0·CH1) 가 추적함. ROS와 카메라 PID는 하지 않음. 검출기는 YOLO26n NCNN (`configs/pi3-first.json`) — 학생 결정.
 - 레이저 운용: 이동 중 OFF → 도착 후 0.3 s에 OFF 기준 프레임 → ON → 상실 시 즉시 OFF. 명중은 OFF/ON 차분으로 찾은 레이저 점과 YOLO 공 중심의 거리로 판정함.
-- 한계: 외곽 상수 (205–410틱, 램프 5틱/20 ms, 레이저 ON 5 s·쿨다운 3 s, throttle 현재 비트 0xF) 는 `hw/limits.py`에 둠. 축별 실측값은 `configs/axis-limits.json`에 둠 (지금은 전부 null이라 구동 거부) — 학생 승인.
+- 한계: 외곽 상수 (205–492틱, 상한은 22:58 학생 승인으로 410에서 넓힘, 램프 5틱/20 ms, 레이저 ON 5 s·쿨다운 3 s, throttle 현재 비트 0xF) 는 `hw/limits.py`에 둠. 축별 실측값은 `configs/axis-limits.json`에 둠 (측정 진행 중: laser_pan CH0, `+` = 왼쪽, 정면 약 400, 오른쪽 끝 297 — 학생 관찰) — 학생 승인.
 - Pi 작업 폴더는 `~/esd-demo-1215` (기존 `~/esd-pi3-check`는 유지하고 venv만 빌려 씀). Mac → Pi는 `tools/sync_to_pi.sh` (커밋된 HEAD만, Pi의 실측 config는 보존), Pi → Mac은 `tools/pull_from_pi.sh`.
 - 코드: `src/control/` (targets · demo_machine · demo_run), `hw/` (limits · pca9685 · laser), `tools/` (axis_limit_probe · calib_capture · make_baseline_pointer · check_demo_log · score_demo_runs · pi_check). Mac `.venv`와 Pi (`c6de360` 동기화) 에서 시험 93개 모두 OK.
 - Pi 점검 결과: 모듈·모델 sha256·카메라 imx708 정상. `get_throttled=0x50000` (부팅 후 저전압 이력 있음, 현재 0).
