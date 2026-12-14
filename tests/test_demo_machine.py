@@ -8,7 +8,7 @@ from src.control.targets import Ball
 
 
 class Identity:
-    def to_ticks(self, u, v):
+    def to_ticks(self, u, v, r=None):
         return (u, v)
 
 

@@ -42,7 +42,7 @@ class Command:
 @dataclass
 class DemoMachine:
     config: MachineConfig
-    pointer: object                      # .to_ticks(u, v) -> (pan, tilt)
+    pointer: object                      # .to_ticks(u, v, r) -> (pan, tilt)
     in_workspace: object                 # callable((pan, tilt)) -> bool
     phase: str = WAIT
     index: int = 0
@@ -89,7 +89,8 @@ class DemoMachine:
             return None
         if hypot(spot[0] - ball.u, spot[1] - ball.v) <= self.config.refine_tol_ratio * ball.r:
             return None
-        want, got = self.pointer.to_ticks(ball.u, ball.v), self.pointer.to_ticks(*spot)
+        # same radius for both: the spot lies at the ball's depth, so only the pixel part differs
+        want, got = self.pointer.to_ticks(ball.u, ball.v, ball.r), self.pointer.to_ticks(spot[0], spot[1], ball.r)
         aim = (self.aim[0] + want[0] - got[0], self.aim[1] + want[1] - got[1])
         if not self.in_workspace(aim):
             return None
@@ -122,7 +123,7 @@ class DemoMachine:
                 self.count += 1
                 self.anchor = ball
                 if self.count >= self.config.confirm_frames:
-                    aim = self.pointer.to_ticks(ball.u, ball.v)
+                    aim = self.pointer.to_ticks(ball.u, ball.v, ball.r)
                     if not self.in_workspace(aim):
                         self.count = 1
                         cmd.event = "outside_workspace"
