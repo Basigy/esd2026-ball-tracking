@@ -19,6 +19,7 @@ from .ball import Ball, HsvBallDetector, HsvConfig
 
 
 CAPTURE_SIZE = (320, 240)
+CSI_CAPTURE_SIZE = (320, 180)
 DEFAULT_FRAMES = 120
 LOG_FIELDS = (
     "tick", "read_elapsed_s", "width_px", "height_px",
@@ -52,6 +53,25 @@ def csi_frames(camera):
         yield camera.capture_array("main")
 
 
+def widest_sensor_setting(sensor_modes):
+    """Keep the widest sensor crop, using its least costly readout mode."""
+    candidates = []
+    for mode in sensor_modes:
+        crop = mode.get("crop_limits")
+        size = mode.get("size")
+        depth = mode.get("bit_depth")
+        if not crop or not size or depth is None:
+            continue
+        crop_area = crop[2] * crop[3]
+        output_area = size[0] * size[1]
+        if crop_area > 0 and output_area > 0:
+            candidates.append((crop_area, -output_area, mode))
+    if not candidates:
+        raise RuntimeError("CSI camera did not report usable sensor crop limits")
+    best = max(candidates, key=lambda item: item[:2])[2]
+    return {"output_size": tuple(best["size"]), "bit_depth": best["bit_depth"]}
+
+
 @contextmanager
 def open_source(args):
     if args.demo:
@@ -67,11 +87,14 @@ def open_source(args):
             raise RuntimeError("No CSI camera was detected. Run rpicam-hello --list-cameras.")
         camera = Picamera2()
         try:
+            sensor = widest_sensor_setting(camera.sensor_modes)
             # libcamera RGB888 appears as BGR bytes in the Python array.
             config = camera.create_video_configuration(
-                main={"size": CAPTURE_SIZE, "format": "RGB888"}, queue=False
+                main={"size": CSI_CAPTURE_SIZE, "format": "RGB888"},
+                sensor=sensor, queue=False,
             )
             camera.configure(config)
+            print(f"CSI sensor setting: {camera.camera_configuration()['sensor']}", flush=True)
             camera.start()
             yield "csi", csi_frames(camera)
         finally:

@@ -154,6 +154,19 @@ grep -E '"(status|received|processed|dropped|detected|elapsed_s|age_at_start_ms_
 
 입력에서 `Picamera2` 오류가 나오면 설치 상태를 확인함. 카메라 입력 유무는 `rpicam-hello --list-cameras`로 확인할 수 있음. [Raspberry Pi 카메라 소프트웨어 문서](https://www.raspberrypi.com/documentation/accessories/camera-software.html)
 
+### 장착 카메라의 전체 시야 확인
+
+학생의 2026-12-14 장착 사진과 이전 `imx708` 로그를 대조해, 자동 선택된 `1536×864` 센서 모드가 화면을 좁혔을 가능성을 확인함. 현재 CSI 코드는 Picamera2의 `crop_limits` 면적이 최대인 센서 모드를 선택하고 320×180으로 출력함. 적용 전후의 **실제 시야와 FPS는 Pi에서 아직 검증 전**임. [시야 조사 기록](../logs/experiments/2026-12-14-mounted-camera-framing.md#169-재촬영-뒤-센서-모드-원인-조사)
+
+카메라와 공·배경을 옮기지 않고 Pi에서 다음 한 장을 찍음. 출력의 `sensor`와 `scaler_crop`, 사진 좌우의 고정된 배경을 이전 사진과 비교함. 사진은 사람·강의실 배경이 포함될 수 있으므로 Git에 원본을 넣지 않음.
+
+```bash
+cd ~/esd-pi3-check
+python3 -m tools.capture_full_fov --out ~/camera-full-fov.jpg
+```
+
+실시간 시험에서는 시작 직후 출력되는 `CSI sensor setting`에서 실제 적용된 모드를 먼저 읽고, `capture.csv`의 크기가 320×180인지 확인함. Pi 3의 처리율도 새 설정에서 다시 측정해야 함. 센서 모드가 바뀌었지만 좌우 고정 배경이 늘지 않으면 렌즈와 물리적 거리를 다음 원인으로 확인함.
+
 ## 공 가까이에 다른 물체가 있을 때
 
 카메라와 조명, 공 위치를 유지하고 **공만 → 물체를 공 옆에 둠 → 공 일부를 가렸다가 다시 보여 줌 → 물체만**을 약 5초씩 기록함. 좌측 영상의 공 윤곽과 우측 검출 상자가 같은 시점에 어떻게 달라지는지 확인함. 현재 설정은 그대로 사용하고, 입출력의 원인을 확인하기 위해 영상 기록 옵션을 추가함.
