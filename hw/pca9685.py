@@ -117,7 +117,7 @@ class FakeBus:
 
     def channel_ticks(self, channel):
         base = LED0 + 4 * channel
-        return self.registers.get(base + 2, 0) | (self.registers.get(base + 3, 0) << 8)
+        return self.registers.get(base + 2, 0) | ((self.registers.get(base + 3, 0) & 0x0F) << 8)
 
     def close(self):
         pass

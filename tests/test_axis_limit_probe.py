@@ -1,0 +1,56 @@
+"""axis_limit_probe with scripted keys on a fake bus."""
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from hw.limits import DEFAULT_LIMITS_PATH
+from hw.pca9685 import LED0, PCA9685, FakeBus
+from tools.axis_limit_probe import probe
+
+
+def setup():
+    path = Path(tempfile.mkdtemp()) / "limits.json"
+    shutil.copy(DEFAULT_LIMITS_PATH, path)
+    bus = FakeBus()
+    return path, bus, PCA9685(bus, sleep=lambda s: None)
+
+
+class ProbeTest(unittest.TestCase):
+    def test_upward_stall_records_last_ok_minus_10(self):
+        path, bus, pca = setup()
+        result = probe(pca, "laser_pan", 0, 307, ["+", "+", "+", "s"], path, out=lambda m: None)
+        # 312, 317, 322 (stall) -> last ok 317 -> max 307
+        self.assertEqual(result, ("max_tick", 307))
+        entry = json.loads(path.read_text())["axes"]["laser_pan"]
+        self.assertEqual((entry["channel"], entry["max_tick"]), (0, 307))
+        self.assertEqual(bus.registers[LED0 + 3], 0x10)  # PWM OFF afterwards
+
+    def test_downward_stall_records_min(self):
+        path, _, pca = setup()
+        result = probe(pca, "laser_tilt", 1, 307, ["-", "-", "s"], path, out=lambda m: None)
+        self.assertEqual(result, ("min_tick", 312))  # 297 stall, last ok 302 -> 312
+
+    def test_envelope_refused_and_quit_records_nothing(self):
+        path, bus, pca = setup()
+        messages = []
+        result = probe(pca, "laser_pan", 0, 405, ["+", "+", "q"], path, out=messages.append)
+        self.assertIsNone(result)
+        self.assertTrue(any("REFUSED" in m for m in messages))
+        self.assertIsNone(json.loads(path.read_text())["axes"]["laser_pan"]["max_tick"])
+        self.assertEqual(bus.channel_ticks(0), 410)
+
+    def test_home_key_records_home(self):
+        path, _, pca = setup()
+        probe(pca, "head_tilt", 3, 290, ["-", "h", "q"], path, out=lambda m: None)
+        self.assertEqual(json.loads(path.read_text())["axes"]["head_tilt"]["home_tick"], 285)
+
+    def test_stall_without_step_records_nothing(self):
+        path, _, pca = setup()
+        self.assertIsNone(probe(pca, "laser_pan", 0, 307, ["s"], path, out=lambda m: None))
+
+
+if __name__ == "__main__":
+    unittest.main()
