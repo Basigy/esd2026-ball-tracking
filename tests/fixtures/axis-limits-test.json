@@ -1,0 +1,9 @@
+{
+  "note": "Test fixture only. Not measured values.",
+  "axes": {
+    "laser_pan": {"channel": 0, "min_tick": 260, "max_tick": 350, "home_tick": 307},
+    "laser_tilt": {"channel": 1, "min_tick": 270, "max_tick": 340, "home_tick": 307},
+    "head_pan": {"channel": 2, "min_tick": 280, "max_tick": 330, "home_tick": 307},
+    "head_tilt": {"channel": 3, "min_tick": 250, "max_tick": 330, "home_tick": 290}
+  }
+}

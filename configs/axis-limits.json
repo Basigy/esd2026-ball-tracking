@@ -1,0 +1,9 @@
+{
+  "note": "PCA9685 ticks at 50 Hz, not angles. Filled only by tools/axis_limit_probe.py from supervised measurements. null = unmeasured (driver refuses the axis).",
+  "axes": {
+    "laser_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "laser_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "head_pan": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null},
+    "head_tilt": {"channel": null, "min_tick": null, "max_tick": null, "home_tick": null, "measured_at": null}
+  }
+}
