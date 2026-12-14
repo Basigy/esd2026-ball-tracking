@@ -421,3 +421,30 @@ class SpotBorderTest(unittest.TestCase):
         self.assertIsNone(measure_spot(off, on, ball))
         off, on = self._pair(290, 87)          # positive control: same spot inside the border is found
         self.assertEqual(tuple(round(c) for c in measure_spot(off, on, ball)), (290, 87))
+
+
+class HuntTest(unittest.TestCase):
+    # Rig 2026-12-15 02:56: tilt aim put the spot below the frame; nothing to refine from.
+    def _run(self):
+        world = World([(150, 130)], bias=(0.0, 70.0))   # spot lands at v~200, out of the 180-px frame
+        path, _, _ = simulate(world, refine_max=8, frames=45)
+        return path
+
+    def test_tilt_hunt_brings_the_spot_into_view_then_refine_hits(self):
+        path = self._run()
+        events = " ".join(r["event"] for r in read_rows(path))
+        self.assertIn("hunt1", events)
+        self.assertEqual(check(path)[0], [])
+        self.assertEqual(score(path, 0.5)["final_hit_rate"], 1.0)
+
+    def test_positive_control_without_hunt_never_sees_the_spot(self):
+        import src.control.demo_run as D
+        saved = D.HUNT_TILT
+        D.HUNT_TILT = ()
+        try:
+            path = self._run()
+        finally:
+            D.HUNT_TILT = saved
+        rows = [r for r in read_rows(path) if r["spot_measured"] == "1"]
+        self.assertTrue(rows)
+        self.assertTrue(all(r["spot_found"] == "0" for r in rows))

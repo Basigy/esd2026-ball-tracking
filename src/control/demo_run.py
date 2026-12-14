@@ -115,6 +115,10 @@ def yolo_detector(args):
 # -- runner ----------------------------------------------------------------------
 
 SPOT_BORDER_PX = 8  # agent assumption: full-frame fallback ignores this border
+# Spot not in view for HUNT_AFTER measured frames: probe tilt around the aim (laser OFF while moving).
+# Rig 2026-12-15 02:56: right pose, aim tilt 384 put the spot out of view (student: "up/down is the problem").
+HUNT_AFTER = 2
+HUNT_TILT = (-15, 15, -30, 30, -45, 45)   # agent assumption; + = down
 
 
 def measure_spot(off_ref, image, ball):
@@ -153,9 +157,9 @@ class Learner:
     samples are saved so later runs start from what earlier runs learned.
     """
 
-    def __init__(self, base, r0, path=None):
+    def __init__(self, base, r0, path=None, seed=()):
         self.base, self.r0, self.path = base, r0, path
-        samples = []
+        samples = list(seed)  # used only until this pose has its own learned file
         if path is not None and Path(path).exists():
             samples = json.loads(Path(path).read_text(encoding="utf-8")).get("samples", [])
         self.pointer = fit_depth_pointer(base, r0, samples)
@@ -211,6 +215,8 @@ class Runner:
         self._learned_aim = None
         self.snapshot = snapshot  # callable(name, off, on): saves frames of the first unobserved spot
         self._snapped = False
+        self._miss = 0
+        self._hunt = None   # (role, base aim, next index)
         self.limits, self.writer, self.clock, self.spot, self.log = limits, writer, clock, spot, log
         self.tracker = TargetTracker()
         self.off_ref = None
@@ -230,6 +236,36 @@ class Runner:
     def in_workspace(self, aim):
         return aim is not None and all(
             self.limits[axis].contains(value) for axis, value in zip(LASER_AXES, aim))
+
+    def _hunt_step(self, spot_measured, spot, cmd):
+        """Probe tilt offsets while the spot stays out of view; stop as soon as a spot is seen."""
+        if spot is not None or cmd.phase != POINT:
+            self._miss = 0
+            if spot is not None:
+                self._hunt = None
+            return ""
+        if not spot_measured:
+            return ""
+        self._miss += 1
+        if self._miss < HUNT_AFTER:
+            return ""
+        if self._hunt is None or self._hunt[0] != cmd.role:
+            self._hunt = (cmd.role, self.machine.aim, 0)
+        role, base, index = self._hunt
+        while index < len(HUNT_TILT):
+            target = (base[0], base[1] + HUNT_TILT[index])
+            index += 1
+            self._hunt = (role, base, index)
+            aim = self.machine.nudge(self.clock(), target, f"hunt{index}")
+            if aim is not None:
+                self.interlock.update(False, False, False)  # OFF before any motion
+                self.interlock.new_target()
+                self.rig.move(dict(zip(LASER_AXES, aim)), approach=self.approach)
+                self.off_ref = None
+                self.machine.arrived(self.clock())
+                self._miss = 0
+                return f"hunt{index}(tilt{HUNT_TILT[index - 1]:+d})"
+        return ""
 
     def _learn(self, cmd, spot):
         """Add one sample per aim once the measured spot is within the refine tolerance."""
@@ -311,6 +347,8 @@ class Runner:
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         if self.search is not None:
             self._search_step(t0, cmd)
+        if cmd.event and "confirmed" in cmd.event:
+            self._hunt, self._miss = None, 0
         learned = self._learn(cmd, spot)
         ball = cmd.ball
         shot = self.machine.refines  # 0 = one-shot pointer aim (baseline); >0 = after spot corrections
@@ -327,6 +365,10 @@ class Runner:
             self.off_ref = None
             self.machine.arrived(self.clock())
             cmd.event = (cmd.event + " " if cmd.event else "") + f"refine{self.machine.refines}"
+        if refined is None:
+            hunted = self._hunt_step(spot_measured, spot, cmd)
+            if hunted:
+                cmd.event = (cmd.event + " " if cmd.event else "") + hunted
         if learned:
             cmd.event = (cmd.event + " " if cmd.event else "") + learned
         self.writer.writerow({
@@ -443,7 +485,12 @@ def main(argv=None):
         learner = None
         if not args.no_learn:
             # r0 = ball radius at calibration (auto_aim saves it); 20 px for older pointer files
-            learner = Learner(base, float(data.get("ball_r", 20.0)), Path("configs") / f"learned-{base.pose}.json")
+            seed = ()
+            if derived and poses[0].learner is not None:
+                # carry the first pose's learned tilt/depth correction; pan shifted like the pointer
+                d = data["pan"][2] - poses[0].learner.base.pan[2]
+                seed = [(u, v, r, pan + d, tilt) for u, v, r, pan, tilt in poses[0].learner.pointer.samples]
+            learner = Learner(base, float(data.get("ball_r", 20.0)), Path("configs") / f"learned-{base.pose}.json", seed)
         poses.append(Pose(name or "fixed", held, learner.pointer if learner else base, data.get("approach"), learner))
         if derived:
             print(f"Pose {name}: no calibration; laser pan shifted by the camera turn "

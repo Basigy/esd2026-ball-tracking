@@ -105,6 +105,18 @@ class DemoMachine:
         self._go(MOVE, now, f"refine{self.refines}")
         return aim
 
+    def nudge(self, now, aim, label):
+        """POINT with no laser spot in view: move to a probe aim (laser OFF) and point again."""
+        if self.phase != POINT:
+            return None
+        if not self.in_workspace(aim) and self.clamp is not None:
+            aim = self.clamp(aim, self.config.clamp_margin_ticks) or aim
+        if not self.in_workspace(aim):
+            return None
+        self.aim = aim
+        self._go(MOVE, now, label)
+        return aim
+
     def step(self, now, roles, frame_ts):
         """One fresh frame. roles: {role: Ball} visible in this frame."""
         ball = roles.get(self.role) if self.role else None
