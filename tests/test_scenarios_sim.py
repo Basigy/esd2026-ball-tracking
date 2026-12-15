@@ -282,6 +282,17 @@ class ScenarioTest(unittest.TestCase):
         self.assert_hit(trace, "B", within_s=7.0)
         self.assertEqual(machine.phase, "done")
 
+    def test_6b_l3_done_ball_seen_again_from_the_left_pose_is_skipped(self):
+        # rig 2026-12-15 13:0x: A done at center (123, 96) reappeared at left (261, 90) and was taken as B
+        s = Session()
+        _, trace, machine, rows = s.run([(120, 100, 15), (-40, 95, 15)], sequence=("A", "B"),
+                                        search=("left", "right"), seconds=45, dwell=4.0)
+        self.assert_hit(trace, "A")
+        self.assert_hit(trace, "B", within_s=8.0)
+        b_rows = [r for r in rows if r.get("role") == "B" and r["u_px"] and r.get("pose") == "left"]
+        self.assertTrue(b_rows)
+        self.assertLess(float(b_rows[-1]["u_px"]), 200)   # the left-hand ball, not A at ~245
+
     def test_positive_control_without_corrections_the_same_world_misses(self):
         s = Session(learn=False)
         _, trace, _, _ = s.run([(70, 130, 19), (250, 80, 13)], sequence=("A", "B"), seconds=30, dwell=4.0,

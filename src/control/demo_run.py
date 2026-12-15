@@ -163,6 +163,7 @@ FLOOR_AIM_CONTACT = 0.0
 # A 'spot' this many radii from the ball is noise, not a miss: real first-shot misses on the site table
 # were 1.2-1.6 r; the 2026-12-15 12:0x camera dry run (no laser) found one at 6.9 r and refined 93 ticks.
 SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at first)
+PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
 STATIC_PX = 3.0          # a spot that moved less than this ...
 STATIC_PAN_TICKS = 8.0   # ... while the pan moved this much is not the laser
 FLICKER = []   # (u, v) of scene flicker found with the laser OFF at start (see find_flicker)
@@ -517,9 +518,29 @@ class Runner:
     def _pose_name(self):
         return self.search.pose.name if self.search is not None else ""
 
+    def _head_pan(self, name):
+        if self.search is None:
+            return None
+        for pose in self.search.poses:
+            if pose.name == name:
+                return pose.head.get("head_pan")
+        return None
+
     def _is_done(self, ball):
-        return any(pose == self._pose_name() and ((b.u - ball.u) ** 2 + (b.v - ball.v) ** 2) ** 0.5 <= 2.5 * b.r
-                   for pose, b in self._done)
+        """A ball already pointed at, also when seen from another camera pose: turning the camera
+        left by d ticks moves the scene right by about PX_PER_HEAD_TICK * d px (rig 2026-12-15 13:0x
+        L3: ball A done at center (123, 96) was taken as B at left (261, 90))."""
+        now = self._head_pan(self._pose_name())
+        for pose, b in self._done:
+            u = b.u
+            if pose != self._pose_name():
+                then = self._head_pan(pose)
+                if now is None or then is None:
+                    continue
+                u = b.u + PX_PER_HEAD_TICK * (now - then)
+            if ((u - ball.u) ** 2 + (b.v - ball.v) ** 2) ** 0.5 <= 2.5 * max(b.r, ball.r):
+                return True
+        return False
 
     def _servo_goal(self, ball):
         if not self.train or self._goal >= len(TRAIN_GOALS):
@@ -676,6 +697,16 @@ class Runner:
         balls = [Ball.from_box(box) for box in self.detect(image)]
         roles = self.tracker.update(balls)
         want = self.machine.role
+        if want and self._done and want in roles and self._is_done(roles[want]):
+            # the tracker gave this role to a ball already done (seen again from another pose): take
+            # the nearest ball that is not done instead
+            fresh = [b for b in balls if not self._is_done(b)]
+            if fresh:
+                roles = {k: v for k, v in roles.items() if k != want}
+                roles[want] = max(fresh, key=lambda b: b.r)
+                self.tracker.last[want] = roles[want]
+            else:
+                roles = {k: v for k, v in roles.items() if k != want}
         if want and want not in roles and self.machine.index > 0 and len(balls) == 1 and not self._is_done(balls[0]):
             # L3 with camera search (student 2026-12-15 03:3x: one ball in view, one outside): a lone
             # ball that is not a target already done is the next target.
