@@ -431,3 +431,21 @@ class StaticSpotTest(unittest.TestCase):
         out, masked = self._check(track)
         self.assertEqual(out, [""] * 5)
         self.assertEqual(masked, [])
+
+
+class LocalLearnTest(unittest.TestCase):
+    def test_far_hits_do_not_move_near_aims(self):
+        # rig 2026-12-15 11:4x: four far-table hits ~20 ticks off the floor map
+        import json
+        from src.sensing.calib import fit_depth_pointer, fit_local_pointer, load_pointer
+        from tools.grid_sweep import make_grid  # noqa: F401  (module import check)
+        from src.sensing.calib import AffinePointer
+        base = AffinePointer((-0.45, -0.42, 499.0), (-0.09, 0.51, 325.0), "t", 20, 1.0, 2.0)
+        far = [(u, v, 15.0, base.to_ticks(u, v)[0], base.to_ticks(u, v)[1] - 20) for u, v in
+               ((148, 96), (154, 96), (130, 100), (132, 100))]
+        local = fit_local_pointer(base, far)
+        near = base.to_ticks(165, 140)
+        self.assertLess(abs(local.to_ticks(165, 140)[1] - near[1]), 2.0)          # near: untouched
+        self.assertLess(abs(local.to_ticks(140, 98)[1] - (base.to_ticks(140, 98)[1] - 20)), 3.0)  # far: learned
+        glob = fit_depth_pointer(base, 15.0, far)                                   # positive control
+        self.assertGreater(abs(glob.to_ticks(165, 140, 15.0)[1] - near[1]), 10.0)

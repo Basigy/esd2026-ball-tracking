@@ -27,7 +27,7 @@ from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
 from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineConfig
 from src.control.targets import Ball, TargetTracker
-from src.sensing.calib import AffinePointer, fit_depth_pointer, load_pointer
+from src.sensing.calib import AffinePointer, FloorPointer, fit_depth_pointer, fit_local_pointer, load_pointer
 
 SCENARIOS = {"L1": ("A",), "L2": ("A",), "L3": ("A", "B"), "L4": ("A",), "TRAIN": ("A",)}
 LASER_AXES = ("laser_pan", "laser_tilt")
@@ -212,8 +212,16 @@ class Learner:
             samples = [tuple(x) for x in data.get("samples", [])]
             n = int(data.get("seed_n", 0))
             self.seeds, self.own = samples[:n], samples[n:]
-        self.pointer = fit_depth_pointer(base, r0, self._fit_samples())
+        self.pointer = self._fit()
         self.added = 0
+
+    def _fit(self):
+        # Floor-map poses: the map already knows where on the table a ball is; learn only a local
+        # correction. Other poses keep the global depth fit underneath the local correction.
+        samples = self._fit_samples()
+        if isinstance(self.base, FloorPointer):
+            return fit_local_pointer(self.base, samples)
+        return fit_local_pointer(fit_depth_pointer(self.base, self.r0, samples), samples)
 
     def _fit_samples(self):
         if len(self.own) >= self.OWN_ENOUGH:
@@ -222,7 +230,7 @@ class Learner:
 
     def add(self, sample):
         self.own.append(tuple(sample))
-        self.pointer = fit_depth_pointer(self.base, self.r0, self._fit_samples())
+        self.pointer = self._fit()
         self.added += 1
         if self.path is not None:
             Path(self.path).write_text(json.dumps({**self.pointer.to_json(), "seed_n": len(self.seeds),
@@ -239,7 +247,11 @@ def derive_pose_pointer(first, name, head_pan):
     the same pixel needs about d more laser pan ticks. Parallax and horn offsets
     are left to the spot-based refine and the per-pose learner.
     """
-    base = getattr(first, "affine", None) or (first.pointer.base if hasattr(first.pointer, "base") else first.pointer)
+    base = getattr(first, "affine", None)
+    if base is None:
+        base = first.pointer
+        while hasattr(base, "base"):   # LocalPointer -> DepthPointer -> AffinePointer
+            base = base.base
     d = head_pan - first.head["head_pan"]
     data = {**base.to_json(), "pose": name, "pan": [base.pan[0], base.pan[1], base.pan[2] + d],
             "derived_from": base.pose, "head": {**first.head, "head_pan": head_pan}}

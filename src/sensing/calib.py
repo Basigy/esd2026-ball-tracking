@@ -345,3 +345,62 @@ def fit_floor_pointer(pairs, pose: str, *, min_pairs: int = 12, ridge: float = 0
 
 def load_pointer(data: dict):
     return FloorPointer.from_json(data) if data.get("kind") == "floor" else AffinePointer.from_json(data)
+
+
+@dataclass
+class LocalPointer:
+    """A base pointer plus a correction learned near each hit (Gaussian-weighted in the image).
+
+    The global depth fit moved every aim when the samples came from one area (rig 2026-12-15
+    11:4x: four far-table hits shifted near-table aims by 19 ticks). Here a hit corrects only its
+    neighbourhood; with no hit nearby the base pointer is used as is.
+    """
+
+    base: object
+    samples: list   # (u, v, r, d_pan, d_tilt): residual of the hit against the base
+    sigma_px: float = 15.0
+    prior: float = 0.15   # confidence of "no correction": a hit right there corrects 1 / 1.15 of its residual
+
+    @property
+    def pose(self):
+        return self.base.pose
+
+    def correction(self, u, v):
+        import math
+        num_p = num_t = den = top = 0.0
+        for su, sv, _r, dp, dt in self.samples:
+            w = math.exp(-((u - su) ** 2 + (v - sv) ** 2) / (2 * self.sigma_px ** 2))
+            num_p, num_t, den, top = num_p + w * dp, num_t + w * dt, den + w, max(top, w)
+        if den <= 0.0:
+            return 0.0, 0.0
+        trust = top / (top + self.prior)   # from the nearest hit only: many far hits do not add up
+        return trust * num_p / den, trust * num_t / den
+
+    def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
+        pan, tilt = self.base.to_ticks(u, v, r)
+        dp, dt = self.correction(u, v)
+        return pan + dp, tilt + dt
+
+    def to_json(self) -> dict:
+        return {**self.base.to_json(), "local_sigma_px": self.sigma_px, "local_prior": self.prior,
+                "local_n": len(self.samples)}
+
+
+def fit_local_pointer(base, samples, **kw) -> LocalPointer:
+    """samples: (u, v, r, pan_hit, tilt_hit). Residuals against base; a residual far off its
+    neighbours (> 12 ticks from the local fit without it) is dropped as a bad hit."""
+    rows = [tuple(map(float, x)) for x in samples]
+    res = []
+    for u, v, r, pan, tilt in rows:
+        bp, bt = base.to_ticks(u, v, r)
+        res.append((u, v, r, pan - bp, tilt - bt))
+    keep = []
+    for i, s in enumerate(res):
+        others = LocalPointer(base, res[:i] + res[i + 1:], **kw)
+        if len(res) > 3:
+            cp, ct = others.correction(s[0], s[1])
+            near = sum(1 for o in res if o is not s and (o[0] - s[0]) ** 2 + (o[1] - s[1]) ** 2 < (2 * others.sigma_px) ** 2)
+            if near >= 2 and max(abs(s[3] - cp), abs(s[4] - ct)) > 12.0:
+                continue
+        keep.append(s)
+    return LocalPointer(base, keep, **kw)

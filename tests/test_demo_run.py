@@ -401,7 +401,7 @@ class LearnTest(unittest.TestCase):
             self.assertLess(learned, 0.7 * plain)  # every later first shot is clearly better
         self.assertLess(errors[2], 0.5)          # same distance as run 1: first shot already hits
         self.assertGreaterEqual(len(learner.pointer.samples), 4)  # every near spot is a sample
-        self.assertGreater(learner.pointer.k[0], 0.3)  # learned a positive parallax slope (true 1.0)
+        self.assertGreater(learner.pointer.base.k[0], 0.3)  # learned a positive parallax slope (true 1.0)
 
     def test_positive_control_without_learning_keeps_missing(self):
         errors, _ = first_shot_errors(False, self.RUNS)
