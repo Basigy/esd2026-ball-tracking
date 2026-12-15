@@ -239,6 +239,7 @@ def person_in_path(box, ball):
 
 
 SCENE_CHANGE_FRACTION = 0.01   # site pairs 2026-12-15: hand/person 11.6 %, laser only 0.0 % (5 pairs)
+SCENE_WINDOW_RATIO = 2.0       # rig 13:4x: 5 r reached people behind the table
 
 
 def scene_changed(off_ref, image, balls=(), level=40):
@@ -254,9 +255,11 @@ def scene_changed(off_ref, image, balls=(), level=40):
         for b in balls:
             big &= (xx - b.u) ** 2 + (yy - b.v) ** 2 > (1.5 * b.r) ** 2
         # Only the area around the ball matters for the spot (rig 13:1x: a person moving far behind
-        # the table blocked every spot check). Window: 5 radii around the first ball, at least 40 px.
+        # the table blocked every spot check). Window: SCENE_WINDOW_RATIO radii around the first ball.
+        # Rig 13:4x L3: people talking behind the table (v 33-56) and someone passing on the left
+        # flagged every ON frame with a 5 r window (camera-only check, no laser: 1228-3752 px changed).
         b = balls[0]
-        half = max(40.0, 5.0 * b.r)
+        half = max(25.0, SCENE_WINDOW_RATIO * b.r)
         x0, x1 = max(0, int(b.u - half)), min(w, int(b.u + half) + 1)
         y0, y1 = max(0, int(b.v - half)), min(h, int(b.v + half) + 1)
         big = big[y0:y1, x0:x1]

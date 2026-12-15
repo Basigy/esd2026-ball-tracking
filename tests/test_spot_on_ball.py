@@ -54,7 +54,7 @@ class SceneChangeTest(unittest.TestCase):
         balls = [Ball(160, 120, 20, 0.9), Ball(100, 120, 20, 0.9)]
         self.assertFalse(scene_changed(off, rolled, balls))
         hand = rolled.copy()
-        hand[40:110, 30:90] = (90, 120, 200)          # hand/arm, 4 % of the frame
+        hand[90:150, 120:145] = (90, 120, 200)        # hand/arm reaching the ball (within 2 r)
         self.assertTrue(scene_changed(off, hand, balls))   # positive control
 
     def test_person_in_view_keeps_the_laser_off(self):
@@ -156,3 +156,16 @@ class FalseClusterTest(unittest.TestCase):
         finally:
             calib.FLOOR_SAMPLE_MAX_TICKS = saved
         self.assertGreater(max(abs(a - b) for a, b in zip(pulled, clean)), 15.0)
+
+
+class SceneChangeBackgroundTest(unittest.TestCase):
+    def test_people_moving_behind_the_table_do_not_block_the_spot_check(self):
+        from src.control.demo_run import scene_changed
+        from src.control.targets import Ball
+        off = np.full((180, 320, 3), 150, np.uint8)
+        on = off.copy()
+        on[33:57, 14:90] = (40, 60, 200)          # rig 13:4x: people behind the table
+        for ball in (Ball(40.4, 111.3, 23.0, 0.9), Ball(147.0, 96.5, 14.4, 0.9)):   # L3 A and B
+            self.assertFalse(scene_changed(off, on, [ball]))
+        on[100:140, 100:135] = (40, 60, 200)      # positive control: a hand reaching B
+        self.assertTrue(scene_changed(off, on, [Ball(147.0, 96.5, 14.4, 0.9)]))
