@@ -1,0 +1,28 @@
+{
+  "pose": "center",
+  "pan": [
+    -0.3352600918100372,
+    -0.2792756417063642,
+    453.1395470985856
+  ],
+  "tilt": [
+    0.032247226652757144,
+    0.6970602375570252,
+    295.68222490865327
+  ],
+  "pairs": 13,
+  "rms_ticks": 9.577974421500052,
+  "max_ticks": 17.245882144942737,
+  "valid_for": "this camera pose and target depth only",
+  "approach": {
+    "laser_pan": 8,
+    "laser_tilt": 12
+  },
+  "head": {
+    "head_pan": 462,
+    "head_tilt": 160
+  },
+  "ball_r": 15.678245544433594,
+  "source": "logs/raw/aim-center-20261215-023705",
+  "fitted_at": "20261215-023705"
+}
