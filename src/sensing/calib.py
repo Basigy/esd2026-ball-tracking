@@ -360,6 +360,7 @@ class LocalPointer:
     samples: list   # (u, v, r, d_pan, d_tilt): residual of the hit against the base
     sigma_px: float = 15.0
     prior: float = 0.15   # confidence of "no correction": a hit right there corrects 1 / 1.15 of its residual
+    on_floor: bool = False   # samples are spots on the floor: compare at the spot, look up at the ball's contact
 
     @property
     def pose(self):
@@ -378,7 +379,8 @@ class LocalPointer:
 
     def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
         pan, tilt = self.base.to_ticks(u, v, r)
-        dp, dt = self.correction(u, v)
+        q = v + (self.base.contact * r if self.on_floor and r is not None else 0.0)
+        dp, dt = self.correction(u, q)
         return pan + dp, tilt + dt
 
     def to_json(self) -> dict:
@@ -390,9 +392,12 @@ def fit_local_pointer(base, samples, **kw) -> LocalPointer:
     """samples: (u, v, r, pan_hit, tilt_hit). Residuals against base; a residual far off its
     neighbours (> 12 ticks from the local fit without it) is dropped as a bad hit."""
     rows = [tuple(map(float, x)) for x in samples]
+    floor = isinstance(base, FloorPointer)
+    kw.setdefault("on_floor", floor)
     res = []
     for u, v, r, pan, tilt in rows:
-        bp, bt = base.to_ticks(u, v, r)
+        # a spot seen on the floor tells where this aim lands on the floor: no ball-contact shift
+        bp, bt = base.to_ticks(u, v, None if floor else r)
         res.append((u, v, r, pan - bp, tilt - bt))
     keep = []
     for i, s in enumerate(res):

@@ -146,6 +146,11 @@ PEEK_RADII = 1.5
 PEEK_DIRS = ((PEEK_RADII, 0.0), (-PEEK_RADII, 0.0), (0.0, PEEK_RADII))
 
 
+# Where on the floor map to aim for a ball at (u, v) radius r: v + FLOOR_AIM_CONTACT * r. 1.0 aims at
+# the ball's floor contact, i.e. its bottom edge: the beam grazes it and lands in front (rig 2026-12-15
+# 11:3x, spots at 1.2-1.6 r below the center). The laser sits next to the camera, so the floor point
+# seen right behind the ball center (0.0) puts the beam through the center.
+FLOOR_AIM_CONTACT = 0.0
 STATIC_PX = 3.0          # a spot that moved less than this ...
 STATIC_PAN_TICKS = 8.0   # ... while the pan moved this much is not the laser
 FLICKER = []   # (u, v) of scene flicker found with the laser OFF at start (see find_flicker)
@@ -823,6 +828,8 @@ def main(argv=None):
         held = data.get("head") or {axis: head[axis].home_tick for axis in head}
         if head_pan:
             held = {**held, "head_pan": int(head_pan)}
+        if data.get("kind") == "floor":
+            data = {**data, "contact": FLOOR_AIM_CONTACT}
         base = load_pointer(data)
         learner = None
         if not args.no_learn:

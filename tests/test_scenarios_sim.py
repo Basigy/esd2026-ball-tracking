@@ -449,3 +449,17 @@ class LocalLearnTest(unittest.TestCase):
         self.assertLess(abs(local.to_ticks(140, 98)[1] - (base.to_ticks(140, 98)[1] - 20)), 3.0)  # far: learned
         glob = fit_depth_pointer(base, 15.0, far)                                   # positive control
         self.assertGreater(abs(glob.to_ticks(165, 140, 15.0)[1] - near[1]), 10.0)
+
+
+class LocalFloorTest(unittest.TestCase):
+    def test_floor_spot_samples_correct_the_aim_at_the_ball_contact(self):
+        from src.sensing.calib import FloorPointer, fit_local_pointer
+        base = FloorPointer((400.0, -0.5, 0.0, 0.0, 0.0, 0.0), (300.0, 0.0, 0.6, 0.0, 0.0, 0.0), "t", 20, 1.0, 2.0)
+        # the real floor is 10 tilt ticks lower than the map near (100, 150..165)
+        spots = [(u, v, 25.0, base.to_ticks(u, v)[0], base.to_ticks(u, v)[1] - 10) for u, v in
+                 ((90, 164), (95, 160), (110, 150), (100, 150))]
+        local = fit_local_pointer(base, spots)
+        want = base.to_ticks(100, 125, 25.0)[1] - 10          # ball (100, 125) r 25: contact at v 150
+        self.assertLess(abs(local.to_ticks(100, 125, 25.0)[1] - want), 2.5)
+        wrong = fit_local_pointer(base, spots, on_floor=False)   # positive control: lookup at the ball center
+        self.assertGreater(abs(wrong.to_ticks(100, 125, 25.0)[1] - want), 3.0)
