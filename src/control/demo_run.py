@@ -163,6 +163,9 @@ FLOOR_AIM_CONTACT = 0.0
 # A 'spot' this many radii from the ball is noise, not a miss: real first-shot misses on the site table
 # were 1.2-1.6 r; the 2026-12-15 12:0x camera dry run (no laser) found one at 6.9 r and refined 93 ticks.
 SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at first)
+# ... and never farther than this many px: rig 2026-12-15 13:5x L3 B (r 25) took a reflection 83 px
+# away (3.3 r) as the spot and refined tilt +43 ticks; the real misses today were <= 41 px.
+SPOT_MAX_PX = 60.0
 # Camera follow (student 2026-12-15 13:3x: "turn the camera a little" while the ball rolls). The camera
 # pans at most HEAD_FOLLOW_MAX ticks from its pose; ball and spot pixels are shifted back to the pose's
 # image (PX_PER_HEAD_TICK) so the pose's laser map stays valid. Values: assumptions.
@@ -860,7 +863,8 @@ class Runner:
             self._snapped = True
             self.snapshot(f"unobserved-t{t0 - self.start:.1f}", self.off_ref, image)
         if spot is not None and cmd.ball is not None and getattr(self.machine.pointer, "on_floor", False) and \
-                ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 > SPOT_MAX_RATIO * cmd.ball.r:
+                ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 > min(
+                    SPOT_MAX_RATIO * cmd.ball.r, SPOT_MAX_PX):
             cmd.event = (cmd.event + " " if cmd.event else "") + f"far_spot({spot[0]:.0f},{spot[1]:.0f})"
             spot = None
         static = self._static_check(cmd, spot)
