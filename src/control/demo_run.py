@@ -130,7 +130,7 @@ STUCK_FAR_TICKS, STUCK_BELOW_TICKS = 40, 30   # agent assumption
 SERVO_MAX_TICKS = 6      # per axis per frame while ON (student-approved bound)
 SERVO_BIG_TICKS = 15     # larger corrections go through the laser-OFF refine
 SERVO_GAIN = 0.8
-SERVO_TOL_RATIO = 0.25   # agent assumption: stop correcting inside 0.25 radius
+SERVO_TOL_RATIO = 0.15   # stop correcting inside 0.15 r (sim with the on-ball dot visible: median error 0.13 r at 0.25, 0.04 r at 0.15)
 # TRAIN: the servo visits these goals (ball radii offsets) before the center, one sample per frame
 TRAIN_GOALS = ((1.2, 0), (0, 1.2), (-1.2, 0), (0, -1.2))  # then the center
 TRAIN_GOAL_FRAMES = 6    # move on from a goal after this many measured frames

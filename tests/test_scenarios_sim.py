@@ -98,6 +98,12 @@ class RigWorld:
             behind = any(u0 <= su <= u1 and v0 <= sv <= v1 for u0, u1, v0, v1 in self.occluders)
             if not on_ball and not behind and 1 <= su < 319 and 1 <= sv < 179:
                 img[int(sv) - 1:int(sv) + 2, int(su) - 1:int(su) + 2] = (40, 40, 255)
+            elif on_ball and VISIBLE_ON_BALL:
+                # faint dot on the felt (rig 2026-12-15 11:3x: red rise 30-43)
+                ys, xs = slice(int(sv) - 1, int(sv) + 2), slice(int(su) - 1, int(su) + 2)
+                patch = img[ys, xs].astype(int)
+                patch[..., 2] = np.minimum(255, patch[..., 2] + 40)
+                img[ys, xs] = patch.astype(np.uint8)
         return img
 
     def detect(self, rig):
@@ -185,6 +191,9 @@ def runner_index(runner, world, rig, role, sequence):
     shift = world.head_shift(rig)
     return min(range(len(world.balls)), key=lambda i: math.hypot(world.balls[i][0] + shift - ball.u,
                                                                  world.balls[i][1] - ball.v))
+
+
+VISIBLE_ON_BALL = False   # True: the dot on the ball is seen faintly (detect_spot_on_ball)
 
 
 def hit_windows(trace, tol=0.3):
