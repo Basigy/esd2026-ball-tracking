@@ -382,3 +382,21 @@ class FloorGridTest(unittest.TestCase):
                              for U, V, r in tests)   # in ball radii (tilt scale)
         self.assertLess(errs["floor"], 0.5)
         self.assertLess(errs["floor"], 0.5 * errs["affine"])
+
+
+class FloorBoxTest(unittest.TestCase):
+    def test_outside_the_grid_area_the_map_continues_linearly(self):
+        from src.sensing.calib import fit_floor_pointer
+        # a strongly curved truth sampled only at v 130..178; queried at v 90
+        truth = lambda u, v: (400 - 0.5 * u + 0.004 * (v - 150) ** 2, 300 + 0.6 * v)  # noqa: E731
+        pairs = [(u, v, *truth(u, v)) for u in range(20, 300, 40) for v in (130, 145, 160, 178)]
+        boxed = fit_floor_pointer(pairs, "t")
+        free = fit_floor_pointer(pairs, "t")
+        free.box = None
+        inside = boxed.to_ticks(150, 150)
+        self.assertLess(abs(inside[0] - truth(150, 150)[0]) + abs(inside[1] - truth(150, 150)[1]), 2.0)
+        edge = boxed.to_ticks(150, 130)
+        out = boxed.to_ticks(150, 90)
+        slope = boxed.to_ticks(150, 131)
+        self.assertAlmostEqual(out[1] - edge[1], -40 * (slope[1] - edge[1]), delta=0.5)  # linear beyond the edge
+        self.assertNotAlmostEqual(free.to_ticks(150, 20)[0], boxed.to_ticks(150, 20)[0], delta=1.0)  # positive control: quadratic differs

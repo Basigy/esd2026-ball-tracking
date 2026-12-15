@@ -279,22 +279,40 @@ class FloorPointer:
     rms_ticks: float
     max_ticks: float
     contact: float = 1.0
+    box: tuple | None = None   # (u_min, u_max, v_min, v_max) of the grid spots
+
+    def _quad(self, u, v):
+        terms = _quad_terms([u], [v])[0]
+        return float(terms @ self.pan), float(terms @ self.tilt)
 
     def to_ticks(self, u: float, v: float, r: float | None = None) -> tuple[float, float]:
         Point(u, v)  # finite check
         q = v + (self.contact * r if r is not None else 0.0)
-        terms = _quad_terms([u], [q])[0]
-        return float(terms @ self.pan), float(terms @ self.tilt)
+        if self.box is None:
+            return self._quad(u, q)
+        # Outside the measured area the quadratic must not be trusted: continue it linearly from the
+        # nearest edge (rig 2026-12-15 11:1x: grid spots only at v 133..178 of a table seen down to v 80).
+        u0, u1, v0, v1 = self.box
+        cu, cq = min(max(u, u0), u1), min(max(q, v0), v1)
+        base = self._quad(cu, cq)
+        if (cu, cq) == (u, q):
+            return base
+        h = 1.0
+        du = [(a - b) / h for a, b in zip(self._quad(cu + h, cq), base)]
+        dv = [(a - b) / h for a, b in zip(self._quad(cu, cq + h), base)]
+        return (base[0] + du[0] * (u - cu) + dv[0] * (q - cq), base[1] + du[1] * (u - cu) + dv[1] * (q - cq))
 
     def to_json(self) -> dict:
         return {"kind": "floor", "pose": self.pose, "pan": list(self.pan), "tilt": list(self.tilt),
                 "pairs": self.pairs, "rms_ticks": self.rms_ticks, "max_ticks": self.max_ticks,
-                "contact": self.contact, "valid_for": "this camera pose, balls resting on the floor"}
+                "contact": self.contact, "box": list(self.box) if self.box else None,
+                "valid_for": "this camera pose, balls resting on the floor"}
 
     @classmethod
     def from_json(cls, data: dict) -> "FloorPointer":
         return cls(tuple(data["pan"]), tuple(data["tilt"]), data["pose"], int(data["pairs"]),
-                   float(data["rms_ticks"]), float(data["max_ticks"]), float(data.get("contact", 1.0)))
+                   float(data["rms_ticks"]), float(data["max_ticks"]), float(data.get("contact", 1.0)),
+                   tuple(data["box"]) if data.get("box") else None)
 
 
 def fit_floor_pointer(pairs, pose: str, *, min_pairs: int = 12, ridge: float = 0.5,
@@ -319,8 +337,10 @@ def fit_floor_pointer(pairs, pose: str, *, min_pairs: int = 12, ridge: float = 0
             break
         keep = new_keep
     err = np.hypot(*(x[keep] @ coeffs - y[keep]).T)
+    kept = data[keep]
+    box = (float(kept[:, 0].min()), float(kept[:, 0].max()), float(kept[:, 1].min()), float(kept[:, 1].max()))
     return FloorPointer(tuple(map(float, coeffs[:, 0])), tuple(map(float, coeffs[:, 1])), pose, int(keep.sum()),
-                        float(np.sqrt(np.mean(err ** 2))), float(err.max()))
+                        float(np.sqrt(np.mean(err ** 2))), float(err.max()), box=box)
 
 
 def load_pointer(data: dict):
