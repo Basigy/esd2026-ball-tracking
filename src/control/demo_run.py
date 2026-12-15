@@ -478,6 +478,7 @@ class Runner:
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
         self._head_base, self._head_off = None, 0   # camera follow: pose head pan and the offset from it
+        self._head_moved_at = float("-inf")
         self._hit_seen = False
         self._scene_snapped = False
         self.full, self.off_full = None, None   # --hires-spot: camera-size frame and OFF reference
@@ -711,6 +712,7 @@ class Runner:
         self._head_off = actual - self._head_base
         self.off_ref = None   # the OFF reference no longer matches the view
         self._moved_at = self.clock()
+        self._head_moved_at = self._moved_at
         return f"cam({self._head_off:+.0f})"
 
     def _pose_name(self):
@@ -898,6 +900,10 @@ class Runner:
     def process(self, image, frame_ts):
         if self.search is not None and frame_ts < self.search.ignore_until:
             return  # camera tower just moved: drop shaken / stale frames
+        if frame_ts < self._head_moved_at + SPOT_DELAY_S:
+            # camera follow just turned: this frame was taken before the turn, but would be converted with
+            # the new offset (the ball jumped ~17 px and re-tracked in 6 of 6 cases, log review 16:1x)
+            return
         t0 = self.clock()
         if self._head_base is None:
             self._head_base = self.rig.current.get("head_pan")

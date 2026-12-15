@@ -28,7 +28,8 @@ class MachineConfig:
     train: bool = False               # TRAIN: after each dwell wait for the ball to be moved, never finish
     train_moved_ratio: float = 1.5    # a placement is new once the ball moved > 1.5 radius
     track_ratio: float = 10.0         # POINT: ball moved 0.5..10 radius since the last frame -> roll: follow it, laser ON
-    track_max_ticks: float = 15.0     # per axis per frame while following a roll, laser ON (student 2026-12-15 13:2x)
+    track_max_ticks: float = 25.0     # per axis per frame while following a roll, laser ON (student 13:2x: 15;
+                                      # 16:1x: 25 approved, the 15 cap trailed the ball +9/-13 px in a log replay)
     track_lead: float = 1.0           # aim this many frames of motion ahead (one frame ~ the Pi 3 latency)
 
 

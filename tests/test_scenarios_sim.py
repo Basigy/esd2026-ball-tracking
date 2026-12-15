@@ -715,3 +715,26 @@ class HoldAimTest(unittest.TestCase):
         finally:
             D.PEEK_ENABLED[0] = False
         self.assertTrue(any(r["event"].startswith("peek") for r in rows))
+
+
+class StaleAfterCamMoveTest(unittest.TestCase):
+    """Log review 16:1x: the first frame after a cam(...) move was taken before the move."""
+
+    def test_a_frame_from_before_the_camera_turn_is_dropped(self):
+        from types import SimpleNamespace
+        from src.control.demo_run import Runner
+        from tests.test_demo_run import LIMITS
+        seen = []
+        runner = Runner(detect=lambda img: seen.append(img) or [], rig=SimpleNamespace(current={"head_pan": 462}),
+                        interlock=None, machine=None, limits=LIMITS, writer=None, clock=lambda: 10.0)
+        runner._head_moved_at = 10.0
+        try:
+            runner.process("old", 9.9)        # taken before the turn: dropped before any detection
+        except Exception:
+            pass
+        self.assertEqual(seen, [])
+        try:
+            runner.process("new", 10.5)       # positive control: a later frame goes on to detection
+        except Exception:
+            pass
+        self.assertEqual(seen, ["new"])
