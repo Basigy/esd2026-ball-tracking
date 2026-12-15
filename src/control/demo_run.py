@@ -287,7 +287,7 @@ def person_in_path(box, ball):
 PALM = [False]
 PALM_COEF = (124.575032, -0.007993, 0.000168, -332.773907, -0.381541)   # 1, u, u^2, 1/r, u/r
 PALM_MIN_PX = 20.0
-PALM_TICKS_PER_PX = 0.41   # assumption: pan map 147 px -> 61 ticks across the table, same for tilt
+PALM_TICKS_PER_PX = 0.5    # 0.41 (pan-map assumption) left the dot 4-16 px below held balls (rig 16:0x, 5 dots)
 PALM_SCENE_FRACTION = 0.10   # a held hand trembles (5-8 % in the 08:37 pairs)
 
 
@@ -311,6 +311,11 @@ def palm_ticks(pointer, ball):
         return pointer.to_ticks(ball.u, ball.v, ball.r)
     pan, tilt = pointer.to_ticks(ball.u, ball.v + lift, ball.r)
     return pan, tilt - PALM_TICKS_PER_PX * lift
+
+
+def palm_same_kind(a, b, pose="center"):
+    """Both held or both on the table: only then may a correction carry from one aim to the next."""
+    return (palm_lift(a, pose) > 0) == (palm_lift(b, pose) > 0)
 
 
 SCENE_CHANGE_FRACTION = 0.01   # site pairs 2026-12-15: hand/person 11.6 %, laser only 0.0 % (5 pairs)
@@ -741,6 +746,9 @@ class Runner:
         du, dv = TRAIN_GOALS[self._goal]
         return ball.u + du * ball.r, ball.v + dv * ball.r, False
 
+    def _palm(self, ball):
+        return palm_lift(ball, getattr(self.machine.pointer, "pose", "center")) > 0
+
     def _servo_step(self, cmd, spot, on):
         """Laser ON: move a few ticks toward the goal pixel. Returns (event, needs_off_refine)."""
         ball, aim = cmd.ball, self.machine.aim
@@ -776,8 +784,9 @@ class Runner:
             for axis, err_px in enumerate((eu, ev)):
                 if self._gain[axis]:
                     step[axis] = err_px / self._gain[axis]
-        if max(abs(step[0]), abs(step[1])) > SERVO_BIG_TICKS and final:
+        if max(abs(step[0]), abs(step[1])) > SERVO_BIG_TICKS and final and not self._palm(ball):
             return "", True  # far off: the laser-OFF refine handles it
+        # held ball (--palm): small ON steps only; rig 16:0x refines chased a static spot 53 ticks away
         step = [max(-SERVO_MAX_TICKS, min(SERVO_MAX_TICKS, SERVO_GAIN * x)) for x in step]
         if abs(step[0]) < 0.5 and abs(step[1]) < 0.5:
             return "", False
@@ -1267,6 +1276,7 @@ def main(argv=None):
         meta["palm"] = args.palm
         if args.palm:
             machine.ball_ticks = palm_ticks
+            machine.same_kind = lambda a, b: palm_same_kind(a, b, getattr(machine.pointer, "pose", "center"))
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()

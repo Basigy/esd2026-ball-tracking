@@ -285,3 +285,60 @@ class PalmTest(unittest.TestCase):
     def test_machine_without_hook_is_unchanged(self):
         from src.control.demo_machine import DemoMachine, MachineConfig
         self.assertIsNone(DemoMachine(MachineConfig(sequence=("A",)), None, lambda a: True).ball_ticks)
+
+
+class PalmFixTest(unittest.TestCase):
+    """Rig 16:0x: refines chased a static spot (pan +53) and that offset carried to the table ball."""
+
+    def setUp(self):
+        import src.control.demo_run as D
+        self.D = D
+        self._saved = D.PALM[0]
+        D.PALM[0] = True
+
+    def tearDown(self):
+        self.D.PALM[0] = self._saved
+
+    def _machine(self, palm):
+        from src.control.demo_machine import DemoMachine, MachineConfig
+        pointer = type("P", (), {"pose": "center", "to_ticks": lambda self, u, v, r: (500.0 - u, 400.0 - v)})()
+        m = DemoMachine(MachineConfig(sequence=("A",)), pointer, lambda a: True)
+        if palm:
+            m.ball_ticks = self.D.palm_ticks
+            m.same_kind = lambda a, b: self.D.palm_same_kind(a, b)
+        return m
+
+    def test_offset_from_a_held_ball_is_dropped_on_the_table(self):
+        from src.control.targets import Ball
+        held, table = Ball(134.3, 66.0, 15.3, 0.9), Ball(153.3, 105.6, 16.5, 0.9)
+        self.assertGreater(self.D.palm_lift(held), 0)
+        self.assertEqual(self.D.palm_lift(table), 0)
+        for palm, expect_offset in ((True, False), (False, True)):   # without the hook: as before (control)
+            m = self._machine(palm)
+            m.aimed_ball = held
+            m.aim = tuple(a + d for a, d in zip(m._ticks(held), (53.0, 0.0)))   # the refines' +53 pan
+            m._track_aim(table, held)
+            self.assertEqual(m._offset_for(table) != (0.0, 0.0), expect_offset)
+            self.assertEqual(m._offset_for(held), m.track_offset)            # same kind keeps it
+
+    def test_held_ball_far_off_gets_small_servo_steps_not_a_refine(self):
+        from types import SimpleNamespace
+        from src.control.targets import Ball
+        from src.control.demo_run import Runner
+        from tests.test_demo_run import LIMITS
+        D = self.D
+        moved = []
+        machine = SimpleNamespace(aim=(380.0, 320.0), config=SimpleNamespace(refine_max=8),
+                                  pointer=SimpleNamespace(pose="center", to_ticks=lambda u, v, r: (500 - u, 400 - v)),
+                                  servo=lambda a: moved.append(a) or a)
+        runner = Runner(detect=None, rig=SimpleNamespace(move=lambda *a, **k: None), interlock=None, machine=machine,
+                        limits=LIMITS, writer=None, clock=lambda: 0.0)
+        cmd = SimpleNamespace(phase="point", role="A", ball=Ball(141.8, 59.3, 14.9, 0.9))
+        event, big = runner._servo_step(cmd, (177.0, 61.1), True)          # rig 31.8 s: 35 px right
+        self.assertFalse(big)
+        self.assertTrue(event.startswith("servo("), event)
+        self.assertLessEqual(abs(moved[0][0] - 380.0), D.SERVO_MAX_TICKS)
+        D.PALM[0] = False                                                   # control: table rule -> refine
+        moved.clear()
+        event, big = runner._servo_step(cmd, (177.0, 61.1), True)
+        self.assertTrue(big)
