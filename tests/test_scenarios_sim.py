@@ -548,3 +548,31 @@ class StaticDiagonalTest(StaticSpotTest):
         track = [((457.4 + 3 * i, 365.9 - 6 * i), (47.0, 123.0)) for i in range(3)]
         out, masked = self._check(track)
         self.assertTrue(any(o.startswith("static_spot") for o in out))
+
+
+class CameraFollowTest(unittest.TestCase):
+    """Student 2026-12-15 13:3x: while the ball rolls, the camera turns a little too."""
+
+    def _roll_left(self):
+        s = Session()
+        _, trace, machine, rows = s.run([(100, 110, 16)], seconds=14, dwell=30.0, roll=-16 / FRAME_S,
+                                        roll_window=(5.0, 5.0 + 8 * FRAME_S))
+        return trace, rows
+
+    def test_camera_turns_and_the_laser_hits_where_the_ball_stops(self):
+        trace, rows = self._roll_left()
+        heads = [int(r["head_pan_tick"]) for r in rows]
+        self.assertGreater(max(heads) - min(heads), 20)                    # the camera really turned
+        self.assertLessEqual(max(heads) - HEAD["center"], 30)              # only a little
+        ScenarioTest.assert_hit(self, [x for x in trace if x[0] > 5.0 + 10 * FRAME_S])
+
+    def test_positive_control_without_the_camera_the_ball_is_lost(self):
+        import src.control.demo_run as D
+        saved, D.HEAD_FOLLOW_MAX = D.HEAD_FOLLOW_MAX, 0
+        try:
+            trace, rows = self._roll_left()
+        finally:
+            D.HEAD_FOLLOW_MAX = saved
+        self.assertTrue(any("lost" in r["event"] for r in rows))
+        with self.assertRaises(Exception):
+            ScenarioTest.assert_hit(self, [x for x in trace if x[0] > 5.0 + 10 * FRAME_S])

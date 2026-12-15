@@ -163,6 +163,12 @@ FLOOR_AIM_CONTACT = 0.0
 # A 'spot' this many radii from the ball is noise, not a miss: real first-shot misses on the site table
 # were 1.2-1.6 r; the 2026-12-15 12:0x camera dry run (no laser) found one at 6.9 r and refined 93 ticks.
 SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at first)
+# Camera follow (student 2026-12-15 13:3x: "turn the camera a little" while the ball rolls). The camera
+# pans at most HEAD_FOLLOW_MAX ticks from its pose; ball and spot pixels are shifted back to the pose's
+# image (PX_PER_HEAD_TICK) so the pose's laser map stays valid. Values: assumptions.
+HEAD_FOLLOW_MAX = 30
+HEAD_FOLLOW_STEP = 8          # ticks per frame
+HEAD_FOLLOW_EDGE = (90, 230)  # follow when the ball's image u leaves this band (320 px wide image)
 PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
 STATIC_PX = 3.0          # a spot that moved less than this ...
 STATIC_PAN_TICKS = 8.0   # ... while the pan moved this much is not the laser
@@ -382,6 +388,7 @@ class Runner:
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
+        self._head_base, self._head_off = None, 0   # camera follow: pose head pan and the offset from it
         # Person lockout: agent addition, off by default (student 2026-12-15 13:1x: "remove the safety
         # stop, the person is far away"). --person-guard turns it back on.
         self.person_guard = False
@@ -538,6 +545,33 @@ class Runner:
             self._last_obs = (cmd.role, aim[0], aim[1], spot[0], spot[1])
             return f"stuck_tilt{self._stuck}"
         return ""
+
+    def _du(self):
+        return PX_PER_HEAD_TICK * self._head_off
+
+    def _img(self, ball):
+        """Pose-image ball -> the camera's current image."""
+        return None if ball is None else Ball(ball.u + self._du(), ball.v, ball.r, ball.score)
+
+    def _head_follow(self, cmd):
+        """While a roll is followed (or settles), pan the camera a little to keep the ball off the edge."""
+        if self._head_base is None or cmd.ball is None or not cmd.event or "track" not in cmd.event:
+            return ""
+        u = cmd.ball.u + self._du()
+        lo, hi = HEAD_FOLLOW_EDGE
+        if lo <= u <= hi:
+            return ""
+        want = (160.0 - u) / PX_PER_HEAD_TICK          # + = turn left (scene moves right)
+        step = max(-HEAD_FOLLOW_STEP, min(HEAD_FOLLOW_STEP, want))
+        new = max(-HEAD_FOLLOW_MAX, min(HEAD_FOLLOW_MAX, self._head_off + step))
+        if abs(new - self._head_off) < 1:
+            return ""
+        self.rig.move({"head_pan": round(self._head_base + new)})
+        actual = self.rig.current.get("head_pan", self._head_base + new)
+        self._head_off = actual - self._head_base
+        self.off_ref = None   # the OFF reference no longer matches the view
+        self._moved_at = self.clock()
+        return f"cam({self._head_off:+.0f})"
 
     def _pose_name(self):
         return self.search.pose.name if self.search is not None else ""
@@ -704,6 +738,7 @@ class Runner:
         search.index = (search.index + 1) % len(search.poses)
         pose = search.pose
         self.rig.move(dict(pose.head))
+        self._head_base, self._head_off = pose.head.get("head_pan"), 0
         self.machine.pointer, self.approach = pose.pointer, pose.approach
         POSE_NOW[0] = pose.name
         self.tracker = TargetTracker()
@@ -718,7 +753,11 @@ class Runner:
         if self.search is not None and frame_ts < self.search.ignore_until:
             return  # camera tower just moved: drop shaken / stale frames
         t0 = self.clock()
-        balls = [Ball.from_box(box) for box in self.detect(image)]
+        if self._head_base is None:
+            self._head_base = self.rig.current.get("head_pan")
+        du = self._du()
+        # pose-image coordinates (camera follow turned the camera du px worth)
+        balls = [Ball(b.u - du, b.v, b.r, b.score) for b in (Ball.from_box(box) for box in self.detect(image))]
         roles = self.tracker.update(balls)
         want = self.machine.role
         if want and self._done and want in roles and self._is_done(roles[want]):
@@ -775,11 +814,13 @@ class Runner:
         spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
                          and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT
                          and (self._moved_at is None or frame_ts >= self._moved_at + SPOT_DELAY_S))
-        if spot_measured and scene_changed(self.off_ref, image, [b for b in (cmd.ball, self.off_ball) if b]):
+        if spot_measured and scene_changed(self.off_ref, image, [self._img(b) for b in (cmd.ball, self.off_ball) if b]):
             # someone moved in front of the camera: ON/OFF difference is not the laser (rig 12:2x: hand)
             spot_measured = False
             cmd.event = (cmd.event + " " if cmd.event else "") + "scene_changed"
-        spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
+        spot = self.spot(self.off_ref, image, self._img(cmd.ball)) if spot_measured else None
+        if spot is not None:
+            spot = (spot[0] - du, spot[1])
         if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
             self._snapped = True
             self.snapshot(f"unobserved-t{t0 - self.start:.1f}", self.off_ref, image)
@@ -807,7 +848,7 @@ class Runner:
         if spot is not None and cmd.phase == POINT:
             self._spot_seen = True   # any observation for this target (servo frames included)
         stuck = self._stuck_check(cmd, spot)
-        learned = "" if stuck else self._learn(cmd, spot)
+        learned = "" if stuck or self._head_off else self._learn(cmd, spot)   # learn only at the pose itself
         if stuck:
             cmd.event = (cmd.event + " " if cmd.event else "") + stuck
         ball = cmd.ball
@@ -845,6 +886,9 @@ class Runner:
                 cmd.event = (cmd.event + " " if cmd.event else "") + hunted
         if learned:
             cmd.event = (cmd.event + " " if cmd.event else "") + learned
+        followed = self._head_follow(cmd)
+        if followed:
+            cmd.event = (cmd.event + " " if cmd.event else "") + followed
         self.writer.writerow({
             "t": f"{t0 - self.start:.4f}", "tick": self.tick, "frame_ts": f"{frame_ts - self.start:.4f}",
             "u_px": f"{ball.u:.1f}" if ball else "", "v_px": f"{ball.v:.1f}" if ball else "",
@@ -873,8 +917,8 @@ class Runner:
             else:
                 status = cmd.event or ""
             try:
-                self.view.publish(image, {"ball": ball, "others": [b for b in balls if b is not ball],
-                                          "spot": spot, "phase": phase, "laser_on": on, "status": status,
+                self.view.publish(image, {"ball": self._img(ball), "others": [self._img(b) for b in balls if b is not ball],
+                                          "spot": (spot[0] + du, spot[1]) if spot else None, "phase": phase, "laser_on": on, "status": status,
                                           "pose": self.search.pose.name if self.search is not None else ""},
                                   full=FULL_FRAME[0])
             except Exception as exc:  # the view must never stop the demo
