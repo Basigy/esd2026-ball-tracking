@@ -109,7 +109,10 @@ def yolo_detector(args):
     weights = Path(profile["weights"])
     hashes = model_hashes(weights, profile["model_files_sha256"])
     detector = NcnnBallDetector(weights, profile["imgsz"], profile["confidence"], profile["threads"])
-    return detector.detect_all, {"profile": str(args.profile), "model_sha256": hashes, "ncnn": detector.version}
+    from src.sensing.ball_color import ColorCheckedDetector, WEAK_CONF, HUE
+    checked = ColorCheckedDetector(detector, profile["confidence"])
+    return checked.detect_all, {"profile": str(args.profile), "model_sha256": hashes, "ncnn": detector.version,
+                                "color_check": {"weak_conf": WEAK_CONF, "hue": list(HUE)}}
 
 
 # -- runner ----------------------------------------------------------------------
