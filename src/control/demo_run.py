@@ -244,6 +244,10 @@ SCENE_WINDOW_RATIO = 2.0       # rig 13:4x: 5 r reached people behind the table
 
 
 def scene_changed(off_ref, image, balls=(), level=40):
+    return scene_fraction(off_ref, image, balls, level) > SCENE_CHANGE_FRACTION
+
+
+def scene_fraction(off_ref, image, balls=(), level=40):
     """True when much of the frame changed apart from the balls (a rolling ball is not a scene change)."""
     import numpy as np
 
@@ -264,7 +268,7 @@ def scene_changed(off_ref, image, balls=(), level=40):
         x0, x1 = max(0, int(b.u - half)), min(w, int(b.u + half) + 1)
         y0, y1 = max(0, int(b.v - half)), min(h, int(b.v + half) + 1)
         big = big[y0:y1, x0:x1]
-    return float(big.mean()) > SCENE_CHANGE_FRACTION
+    return float(big.mean())
 
 
 def _measure_spot(off_ref, image, ball):
@@ -393,8 +397,9 @@ class Runner:
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
-        self._head_base, self._head_off = None, 0
-        self._hit_seen = False   # camera follow: pose head pan and the offset from it
+        self._head_base, self._head_off = None, 0   # camera follow: pose head pan and the offset from it
+        self._hit_seen = False
+        self._scene_snapped = False
         # Person lockout: agent addition, off by default (student 2026-12-15 13:1x: "remove the safety
         # stop, the person is far away"). --person-guard turns it back on.
         self.person_guard = False
@@ -843,7 +848,11 @@ class Runner:
         if spot_measured and scene_changed(self.off_ref, image, [self._img(b) for b in (cmd.ball, self.off_ball) if b]):
             # someone moved in front of the camera: ON/OFF difference is not the laser (rig 12:2x: hand)
             spot_measured = False
-            cmd.event = (cmd.event + " " if cmd.event else "") + "scene_changed"
+            frac = scene_fraction(self.off_ref, image, [self._img(b) for b in (cmd.ball, self.off_ball) if b])
+            cmd.event = (cmd.event + " " if cmd.event else "") + f"scene_changed({100 * frac:.1f}%)"
+            if self.snapshot is not None and not self._scene_snapped:
+                self._scene_snapped = True   # rig 13:5x: what changes around the ball (one pair per run)
+                self.snapshot(f"scene-t{t0 - self.start:.1f}", self.off_ref, image)
         spot = self.spot(self.off_ref, image, self._img(cmd.ball)) if spot_measured else None
         if spot is not None:
             spot = (spot[0] - du, spot[1])
