@@ -114,7 +114,7 @@ class L4Test(unittest.TestCase):
     def test_fast_jump_still_reconfirms_with_the_laser_off(self):
         d = Driver(machine(dwell_s=30))
         d.run({"A": A}, 4)
-        jumps = [d.frame({"A": Ball(110 + 45 * i, 100, 10, 0.9)}) for i in range(1, 4)]
+        jumps = [d.frame({"A": Ball(110 + 110 * i, 100, 10, 0.9)}) for i in range(1, 4)]   # > track_ratio (10 r)
         self.assertFalse(any(c.laser_wanted for c in jumps))
         self.assertEqual(jumps[0].event, "moved")
         stopped = Ball(200, 100, 10, 0.9)

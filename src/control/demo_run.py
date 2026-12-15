@@ -757,6 +757,15 @@ class Runner:
                 self.rig.move(dict(zip(LASER_AXES, cmd.move_to)), approach=self._approach())
             self.off_ref = None
             self.machine.arrived(self.clock())
+            if "track_settle" in cmd.event:
+                self.interlock.new_target()  # like a refine: each ON stretch between OFF moves has its budget
+        elif cmd.track_to is not None:
+            # rolling ball: laser stays ON, step <= track_max_ticks (student 2026-12-15 13:2x). The OFF
+            # reference no longer matches the scene, so no spot is measured until the roll settles.
+            self.rig.move(dict(zip(LASER_AXES, cmd.track_to)))
+            self.off_ref = None
+            self._moved_at = self.clock()
+            self._servo_prev = None
         on, reason = self.interlock.update(
             cmd.laser_wanted, self.in_workspace(cmd.aim), self.machine.phase == POINT)
         if cmd.role != getattr(self, "_budget_role", cmd.role) and not on:

@@ -142,8 +142,9 @@ class Session:
         return out
 
     def run(self, balls, sequence=("A",), seconds=30.0, hide=None, search=(), train=False, dwell=6.0,
-            roll=None, refine_max=8, occluders=(), person=False):
+            roll=None, refine_max=8, occluders=(), person=False, roll_window=None, cfg=None):
         world = RigWorld(balls)
+        self.capture = []
         world.occluders = list(occluders)
         clock = [0.0]
         now = lambda: clock[0]  # noqa: E731
@@ -155,7 +156,8 @@ class Session:
         names = ["center", *search] if search else ["center"]
         poses = self.poses(names)
         rig.move(dict(poses[0].head))
-        machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell, refine_max=refine_max, train=train),
+        machine = DemoMachine(MachineConfig(sequence=sequence, dwell_s=dwell, refine_max=refine_max, train=train,
+                                            **(cfg or {})),
                               poses[0].pointer, lambda a: False)
         stream = io.StringIO()
         writer = csv.DictWriter(stream, FIELDS)
@@ -177,8 +179,11 @@ class Session:
         while clock[0] < seconds and machine.phase != "done":
             clock[0] += FRAME_S
             world.hidden = bool(hide and hide[0] <= clock[0] < hide[1])
-            if roll:
+            if roll and (roll_window is None or roll_window[0] <= clock[0] < roll_window[1]):
                 world.balls[0][0] += roll * FRAME_S
+            # true error when the frame is taken (what the camera sees: the laser placed last frame)
+            idx = runner_index(runner, world, rig, machine.role, sequence)
+            self.capture.append((clock[0], laser.is_on, world.true_error(rig, idx) if idx is not None else None))
             runner.process(world.frame(rig, laser.is_on), clock[0])
             interlock.watchdog()
             role = machine.role
@@ -326,6 +331,39 @@ class ScenarioTest(unittest.TestCase):
         late = [x for x in world_trace if x[0] > 8.0 and x[3]]
         self.assertTrue(late, "laser not on while rolling")
         self.assertLess(np.median([x[4] for x in late]), 0.5)
+
+    def _roll(self, px_per_frame, frames=6, cfg=None):
+        """Hit a still ball, then roll it right at px_per_frame for `frames` frames (student 13:2x: follow it).
+
+        Judged by the true error when each frame is taken (the laser was placed on the previous frame)."""
+        t0 = 5.0   # within the 10 s ON budget of the first hit
+        s = Session()
+        _, trace, machine, rows = s.run([(100, 110, 16)], seconds=14, dwell=30.0, roll=px_per_frame / FRAME_S,
+                                        roll_window=(t0, t0 + frames * FRAME_S), cfg=cfg)
+        rolling = [x for x in s.capture if t0 + 1.5 * FRAME_S < x[0] < t0 + (frames + 0.5) * FRAME_S]
+        return trace, rolling, rows
+
+    def test_7b_roll_is_followed_with_the_laser_on(self):
+        # 15 ticks/frame (student cap) is about 27 px/frame here (0.55 tick/px) incl. the one-frame lead
+        for r_per_frame in (0.3, 0.5, 1.0):
+            trace, rolling, rows = self._roll(16 * r_per_frame)
+            with self.subTest(r_per_frame=r_per_frame):
+                self.assertTrue(rolling and all(on for _, on, _ in rolling), "laser went OFF while rolling")
+                errs = [e for *_, e in rolling]
+                self.assertLess(np.median(errs), 0.5, errs)
+                pans = [float(r["pan_tick"]) for r in rows if r["event"] == "track"]
+                self.assertGreater(max(pans) - min(pans), 5)    # premise: the laser really moved
+                self.assertTrue(any(r["event"] == "track_settle" for r in rows))
+                self.assert_hit([x for x in trace if x[0] > 5.0 + 8 * FRAME_S])   # on the stopped ball again
+
+    def test_7c_too_fast_roll_lags_then_hits_where_it_stops(self):
+        trace, rolling, rows = self._roll(16 * 3.0, frames=3)
+        self.assertGreater(np.median([e for *_, e in rolling]), 0.5)          # cap: cannot keep up at 3 r/frame
+        self.assert_hit([x for x in trace if x[0] > 5.0 + 6 * FRAME_S])
+
+    def test_7d_positive_control_a_laser_that_does_not_follow_fails(self):
+        _, rolling, _ = self._roll(16 * 1.0, cfg={"track_max_ticks": 0.0})
+        self.assertGreater(np.median([e for *_, e in rolling]), 0.5)
 
     def test_8_train_then_first_shot_at_new_places(self):
         trained, plain = Session(), Session(learn=False)

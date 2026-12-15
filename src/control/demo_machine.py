@@ -27,7 +27,9 @@ class MachineConfig:
     clamp_margin_ticks: float = 30.0  # aim estimated just past the limits: clamp inside and let refine decide
     train: bool = False               # TRAIN: after each dwell wait for the ball to be moved, never finish
     train_moved_ratio: float = 1.5    # a placement is new once the ball moved > 1.5 radius
-    track_ratio: float = 3.0          # POINT: ball moved 0.5..3 radius since the last frame -> follow it, laser stays ON
+    track_ratio: float = 10.0         # POINT: ball moved 0.5..10 radius since the last frame -> roll: follow it, laser ON
+    track_max_ticks: float = 15.0     # per axis per frame while following a roll, laser ON (student 2026-12-15 13:2x)
+    track_lead: float = 1.0           # aim this many frames of motion ahead (one frame ~ the Pi 3 latency)
 
 
 @dataclass
@@ -39,6 +41,7 @@ class Command:
     move_to: tuple | None = None   # runner: ramp laser axes here (laser OFF)
     go_home: bool = False          # runner: ramp laser axes home (laser OFF)
     take_off_ref: bool = False     # runner: keep this frame as the OFF reference
+    track_to: tuple | None = None  # runner: move laser axes here with the laser kept ON (rolling ball)
     laser_wanted: bool = False
     event: str = ""
 
@@ -63,6 +66,8 @@ class DemoMachine:
     trained: object = None
     hold: bool = False                   # runner: do not end the dwell yet (TRAIN goals left)
     last_seen: object = None
+    tracking: bool = False               # POINT: following a rolling ball
+    track_offset: tuple = (0.0, 0.0)     # aim - pointer(ball) when the roll began (keeps the corrections)
 
     @property
     def role(self):
@@ -110,6 +115,21 @@ class DemoMachine:
         self.refines += 1
         self._go(MOVE, now, f"refine{self.refines}")
         return aim
+
+    def _track_aim(self, ball, prev):
+        """Aim for a rolling ball: pointer at the ball one frame of motion ahead + the correction the
+        servo/refines had found, at most track_max_ticks per axis from the current aim. None if outside."""
+        if self.aim is None:
+            return None
+        if not self.tracking:
+            old = self.pointer.to_ticks(self.aimed_ball.u, self.aimed_ball.v, self.aimed_ball.r)
+            self.track_offset = (self.aim[0] - old[0], self.aim[1] - old[1])
+        k = self.config.track_lead
+        base = self.pointer.to_ticks(ball.u + k * (ball.u - prev.u), ball.v + k * (ball.v - prev.v), ball.r)
+        want = (base[0] + self.track_offset[0], base[1] + self.track_offset[1])
+        cap = self.config.track_max_ticks
+        aim = tuple(a + max(-cap, min(cap, w - a)) for a, w in zip(self.aim, want))
+        return aim if self.in_workspace(aim) else None
 
     def servo(self, aim):
         """POINT: small correction with the laser kept ON (student 2026-12-15 03:3x, <= SERVO_MAX ticks)."""
@@ -170,7 +190,7 @@ class DemoMachine:
                         self.rejected_aim = aim
                         cmd.event = "outside_workspace"
                     else:
-                        self.aim, self.aimed_ball, self.refines = aim, ball, 0
+                        self.aim, self.aimed_ball, self.refines, self.tracking = aim, ball, 0, False
                         cmd.event = self._go(MOVE, now, "confirmed")
                         cmd.move_to = aim
         elif self.phase == SETTLE:
@@ -184,17 +204,36 @@ class DemoMachine:
         elif self.phase == POINT:
             if ball is None:
                 self.lost_at = now
+                self.tracking = False
                 cmd.event = self._go(LOST, now, "lost")
-            elif hypot(ball.u - self.aimed_ball.u, ball.v - self.aimed_ball.v) > self.config.moved_tol_ratio * ball.r:
+            elif (hypot(ball.u - self.aimed_ball.u, ball.v - self.aimed_ball.v) > self.config.moved_tol_ratio * ball.r
+                  or (self.tracking and self.last_seen is not None and hypot(
+                      ball.u - self.last_seen.u, ball.v - self.last_seen.v) > self.config.confirm_tol_ratio * ball.r)):
+                # moved since the aim, or still rolling (moved since the last frame) while following
                 prev = self.last_seen or self.aimed_ball
-                if hypot(ball.u - prev.u, ball.v - prev.v) <= self.config.track_ratio * ball.r:
-                    # rolling / nudged ball: keep pointing, the runner's spot servo follows it
-                    self.aimed_ball = ball
+                aim = self._track_aim(ball, prev) \
+                    if hypot(ball.u - prev.u, ball.v - prev.v) <= self.config.track_ratio * ball.r else None
+                if aim is not None:
+                    # rolling ball: the pointer gives the new aim, laser stays ON (small capped steps)
+                    self.aim, self.aimed_ball, self.tracking = aim, ball, True
+                    cmd.track_to = aim
                     cmd.event = "track"
                     cmd.laser_wanted = True
                 else:
+                    self.tracking = False
                     self.anchor, self.count = ball, 1
                     cmd.event = self._go(CONFIRM, now, "moved")
+            elif self.tracking:
+                # the roll stopped: aim at the ball itself (no lead) and point again (one OFF move) so a
+                # fresh OFF reference lets the spot be measured and corrected
+                self.tracking = False
+                base = self.pointer.to_ticks(ball.u, ball.v, ball.r)
+                aim = (base[0] + self.track_offset[0], base[1] + self.track_offset[1])
+                if self.in_workspace(aim):
+                    self.aim = aim
+                self.aimed_ball = ball
+                cmd.event = self._go(MOVE, now, "track_settle")
+                cmd.move_to = self.aim
             elif self.hold:
                 cmd.laser_wanted = True
             elif now - self.since >= self.config.dwell_s and self.config.train:
