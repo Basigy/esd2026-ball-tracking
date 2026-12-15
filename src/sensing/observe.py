@@ -19,7 +19,7 @@ from .ball import Ball, HsvBallDetector, HsvConfig
 
 
 CAPTURE_SIZE = (320, 240)
-CSI_CAPTURE_SIZE = (640, 360)
+CSI_CAPTURE_SIZE = (1280, 720)   # full sensor FOV; detection still gets 320x180 (resize_for_detection)
 DEFAULT_FRAMES = 120
 LOG_FIELDS = (
     "tick", "read_elapsed_s", "width_px", "height_px",

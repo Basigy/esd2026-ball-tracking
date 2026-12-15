@@ -43,6 +43,7 @@ def annotate(image, info, k=1.0):
 class LiveView:
     def __init__(self, port=8080, host="127.0.0.1"):
         self._jpeg = None
+        self._pending = None
         self._cond = threading.Condition()
         view = self
 
@@ -78,22 +79,41 @@ class LiveView:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     def start(self):
+        threading.Thread(target=self._encoder, daemon=True).start()
         self.thread.start()
         return self
 
     def publish(self, image, info, full=None):
-        """full: the camera frame before the detection downscale (sharper on the laptop), if any."""
+        """Hand the frame to the encoder thread (drawing + JPEG off the control loop).
+
+        full: the camera frame before the detection downscale (1280x720, sharper on the laptop)."""
+        with self._cond:
+            self._pending = (image, info, full)
+            self._cond.notify_all()
+
+    def _render(self, image, info, full):
         import cv2
 
         if full is not None and full.shape[1] > image.shape[1]:
             frame = annotate(full, info, full.shape[1] / image.shape[1])
         else:
             frame = cv2.resize(annotate(image, info), None, fx=2, fy=2, interpolation=cv2.INTER_LINEAR)
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        if ok:
+        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return buf.tobytes() if ok else None
+
+    def _encoder(self):
+        while True:
             with self._cond:
-                self._jpeg = buf.tobytes()
-                self._cond.notify_all()
+                self._cond.wait_for(lambda: self._pending is not None)
+                job, self._pending = self._pending, None
+            try:
+                jpeg = self._render(*job)
+            except Exception:  # the view must never stop the demo
+                continue
+            if jpeg is not None:
+                with self._cond:
+                    self._jpeg = jpeg
+                    self._cond.notify_all()
 
     def close(self):
         self.server.shutdown()
