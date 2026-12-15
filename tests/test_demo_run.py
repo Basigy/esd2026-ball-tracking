@@ -618,3 +618,35 @@ class RigLessonsTest(unittest.TestCase):
         self.assertEqual(learner.seeds, [])
         reloaded = Learner(base, 10.0, path)
         self.assertEqual((len(reloaded.seeds), len(reloaded.own)), (0, 6))
+
+
+class FlickerTest(unittest.TestCase):
+    def test_spot_in_a_flicker_area_is_ignored_and_elsewhere_found(self):
+        import src.control.demo_run as D
+        from src.control.targets import Ball
+        off = np.full((180, 320, 3), 90, np.uint8)
+        on = off.copy()
+        on[86:89, 150:153] = (60, 60, 255)
+        ball = Ball(150, 100, 15, 0.9)
+        saved = list(D.FLICKER)
+        try:
+            D.FLICKER[:] = [(152, 88)]
+            self.assertIsNone(D.measure_spot(off, on, ball))
+            D.FLICKER[:] = [(254, 125)]              # positive control: flicker elsewhere
+            self.assertIsNotNone(D.measure_spot(off, on, ball))
+        finally:
+            D.FLICKER[:] = saved
+
+    def test_flicker_mask_finds_a_blinking_light_without_laser(self):
+        from tools.grid_sweep import flicker_mask
+        from tools.calib_capture import full_frame_spot
+        frames = []
+        for i in range(16):
+            f = np.full((180, 320, 3), 90, np.uint8)
+            if i % 2:
+                f[124:127, 253:256] = (60, 60, 255)   # LED on in every second frame
+            frames.append(f)
+        it = iter(frames)
+        mask = flicker_mask(lambda: next(it), full_frame_spot, pairs=8, sleep=lambda s: None)
+        self.assertTrue(mask)
+        self.assertLess(abs(mask[0][0] - 254) + abs(mask[0][1] - 125), 4)

@@ -49,12 +49,38 @@ def make_grid(pointer, limits, *, cols=8, rows=5, u_margin=20, v_min=100, v_max=
     return grid
 
 
-def sweep(aimer, grid, log=print):
+FLICKER_PX = 15
+
+
+def flicker_mask(grab, find_spot, pairs=8, sleep=time.sleep):
+    """Spots found between two laser-OFF frames are scene flicker (LEDs, screens), not the laser.
+
+    Rig 2026-12-15 10:16 dry run (fake laser): 7 of 40 'spots' at about (254, 125).
+    """
+    mask = []
+    for _ in range(pairs):
+        a = grab()
+        sleep(0.2)
+        b = grab()
+        spot = find_spot(a, b)
+        if spot is not None:
+            mask.append((float(spot[0]), float(spot[1])))
+    return mask
+
+
+def masked(spot, mask):
+    return any((spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= FLICKER_PX ** 2 for u, v in mask)
+
+
+def sweep(aimer, grid, log=print, mask=()):
     """Visit every aim; returns the observed (spot_u, spot_v, pan, tilt) pairs (unobserved left out)."""
     pairs = []
     for i, (pan, tilt) in enumerate(grid):
         aimer.go(pan, tilt, approach=APPROACH)
         spot = aimer.pulse("grid")
+        if spot is not None and masked((spot.u, spot.v), mask):
+            log(f"[{i + 1}/{len(grid)}] spot at ({spot.u:.0f}, {spot.v:.0f}) is in a flicker area: ignored")
+            continue
         if spot is not None and BORDER_PX <= spot.u <= 320 - BORDER_PX and BORDER_PX <= spot.v <= 180 - BORDER_PX:
             pairs.append((spot.u, spot.v, *aimer.pos))
         log(f"[{i + 1}/{len(grid)}] ticks ({pan}, {tilt}) -> "
@@ -139,8 +165,12 @@ def main(argv=None):
             held["head_pan"] = rig.move({"head_pan": args.head_pan})["head_pan"]
         result["head"] = held
         time.sleep(1.5)  # camera settles at its pose
+        mask = flicker_mask(grab, full_frame_spot)
+        result["flicker"] = mask
+        if mask:
+            print(f"Scene flicker (no laser) at {[(round(u), round(v)) for u, v in mask]}: spots there are ignored")
         interlock.arm()
-        pairs = sweep(aimer, grid)
+        pairs = sweep(aimer, grid, mask=mask)
         result.update(pairs=pairs, observed=len(pairs), pulses=aimer.pulses)
         floor = fit_floor_pointer(pairs, args.pose)
         target = Path("configs") / f"floor-{args.pose}.json"

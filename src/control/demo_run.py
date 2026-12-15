@@ -142,7 +142,25 @@ HUNT_TILT = (-15, 15, -30, 30, -45, 45)   # agent assumption; + = down
 PEEK_RADII = 1.5
 
 
+FLICKER = []   # (u, v) of scene flicker found with the laser OFF at start (see find_flicker)
+
+
+def find_flicker(grab, pairs=8, sleep=time.sleep):
+    """Laser-OFF frame pairs: any 'spot' found is flicker (LED, screen), never the laser."""
+    from tools.grid_sweep import flicker_mask
+    from tools.calib_capture import full_frame_spot
+
+    return flicker_mask(grab, full_frame_spot, pairs, sleep)
+
+
 def measure_spot(off_ref, image, ball):
+    found = _measure_spot(off_ref, image, ball)
+    if found is not None and any((found[0] - u) ** 2 + (found[1] - v) ** 2 <= 15 ** 2 for u, v in FLICKER):
+        return None
+    return found
+
+
+def _measure_spot(off_ref, image, ball):
     from src.sensing.spot import detect_red_spot
 
     h, w = image.shape[:2]
@@ -847,6 +865,18 @@ def main(argv=None):
                 threading.Thread(target=keyboard, args=(interlock, stop), daemon=True).start()
                 print("ARMED. x + Enter pauses (laser OFF), a + Enter resumes, q + Enter quits.", flush=True)
             capture = start_capture(args, buffer, stop)
+            if args.csi:
+                def grab_frame():
+                    frame = buffer.get(timeout=3.0)
+                    if frame is None:
+                        raise RuntimeError("no camera frame")
+                    return frame[0]
+                FLICKER[:] = find_flicker(grab_frame)
+                meta["flicker"] = list(FLICKER)
+                (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
+                if FLICKER:
+                    print(f"Scene flicker (laser OFF) at {[(round(u), round(v)) for u, v in FLICKER]}: "
+                          "spots there are ignored", flush=True)
             deadline = time.monotonic() + args.duration_s
             while not stop.is_set() and time.monotonic() < deadline and machine.phase != "done":
                 try:
