@@ -133,3 +133,26 @@ class SceneChangeWindowTest(unittest.TestCase):
         self.assertFalse(scene_changed(off, on, [ball]))
         on[80:120, 60:100] = (40, 60, 200)        # positive control: a hand near the ball
         self.assertTrue(scene_changed(off, on, [ball]))
+
+
+class FalseClusterTest(unittest.TestCase):
+    def test_a_cluster_far_off_the_floor_map_is_dropped(self):
+        import json
+        from pathlib import Path
+        from src.sensing import calib
+        here = Path(__file__).parent / "data"
+        base = calib.FloorPointer.from_json(json.loads((here / "floor-center-1215.json").read_text()))
+        base.contact = 0.0
+        good = [tuple(s) for s in json.loads((here / "learned-center-1215-good.json").read_text())]
+        bad = [(188.8, 105.2, 16.5, 391.5, 387.6), (191.5, 105.8, 16.0, 392.0, 386.7),
+               (189.6, 106.0, 16.0, 392.9, 385.7), (195.0, 101.0, 16.0, 393.5, 384.6),
+               (193.2, 106.5, 16.7, 394.0, 385.4)]              # rig 050914, stale OFF reference
+        with_bad = calib.fit_local_pointer(base, good + bad).to_ticks(190, 95, 14)
+        clean = calib.fit_local_pointer(base, good).to_ticks(190, 95, 14)
+        self.assertLess(max(abs(a - b) for a, b in zip(with_bad, clean)), 3.0)
+        calib.FLOOR_SAMPLE_MAX_TICKS, saved = 1e9, calib.FLOOR_SAMPLE_MAX_TICKS
+        try:   # positive control: without the bound the cluster pulls the aim by > 15 ticks
+            pulled = calib.fit_local_pointer(base, good + bad).to_ticks(190, 95, 14)
+        finally:
+            calib.FLOOR_SAMPLE_MAX_TICKS = saved
+        self.assertGreater(max(abs(a - b) for a, b in zip(pulled, clean)), 15.0)

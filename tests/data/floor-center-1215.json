@@ -1,0 +1,42 @@
+{
+  "kind": "floor",
+  "pose": "center",
+  "pan": [
+    383.123214864144,
+    -42.70070603411967,
+    -38.68068297187218,
+    4.31761697301754,
+    3.226510138937559,
+    -0.2500182619565052
+  ],
+  "tilt": [
+    367.98787160949826,
+    -8.91333993786355,
+    42.09852604979343,
+    -1.6196725034394497,
+    -1.1613655546372532,
+    -0.02959534663363834
+  ],
+  "pairs": 22,
+  "rms_ticks": 1.2618074942090118,
+  "max_ticks": 2.354333291690329,
+  "contact": 1.0,
+  "valid_for": "this camera pose, balls resting on the floor",
+  "approach": {
+    "laser_pan": 8,
+    "laser_tilt": 12
+  },
+  "head": {
+    "head_pan": 462,
+    "head_tilt": 160
+  },
+  "source": "logs/raw/grid-center-20261215-035223",
+  "fitted_at": "20261215-035223",
+  "box": [
+    12.7,
+    275.8,
+    133.0,
+    177.5
+  ],
+  "refit": "2026-12-15 11:4x: box added (linear outside), same grid.csv, flicker repeats dropped"
+}

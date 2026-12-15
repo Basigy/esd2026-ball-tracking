@@ -389,6 +389,9 @@ class LocalPointer:
                 "local_n": len(self.samples), "local_offset": list(self.offset)}
 
 
+FLOOR_SAMPLE_MAX_TICKS = 22.0
+
+
 def fit_local_pointer(base, samples, **kw) -> LocalPointer:
     """samples: (u, v, r, pan_hit, tilt_hit). Residuals against base; a residual far off its
     neighbours (> 12 ticks from the local fit without it) is dropped as a bad hit."""
@@ -418,5 +421,10 @@ def fit_local_pointer(base, samples, **kw) -> LocalPointer:
         shrink = 1.0 if n >= 3 else n / (n + 1.0)
         offset = (shrink * statistics.median(s[3] for s in keep), shrink * statistics.median(s[4] for s in keep))
         keep = [(u, v, r, dp - offset[0], dt - offset[1]) for u, v, r, dp, dt in keep]
+        if len(keep) >= 5:
+            # Rig 2026-12-15 13:3x: 5 samples learned from a stale OFF reference (nudged ball) sat 31-36
+            # ticks off the map on both axes, as a cluster (so the neighbour check kept them) and drew
+            # every aim near u 190 there. Real hits today: at most 17 ticks off.
+            keep = [x for x in keep if max(abs(x[3]), abs(x[4])) <= FLOOR_SAMPLE_MAX_TICKS]
         return LocalPointer(base, keep, offset=offset, **kw)
     return LocalPointer(base, keep, **kw)
