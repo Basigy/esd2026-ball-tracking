@@ -59,6 +59,13 @@ class ColorCheckedDetector:
         yolo.confidence = min(strong, WEAK_CONF)
         self.last_source = ""
 
+    def __call__(self, frame):
+        return self.detect_all(frame)
+
+    @property
+    def persons(self):
+        return getattr(self.yolo, "persons", [])
+
     def detect_all(self, frame):
         mask = tennis_mask(frame)
         boxes = [b for b in self.yolo.detect_all(frame)

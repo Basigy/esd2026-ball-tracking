@@ -10,31 +10,33 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PAGE = b"""<!doctype html><html><head><meta charset="utf-8"><title>ball tracking - live</title>
-<style>body{margin:0;background:#111;color:#ddd;font:14px sans-serif;text-align:center}
-img{width:min(96vw,1280px);image-rendering:auto;margin-top:12px}</style></head>
-<body><img src="/stream"></body></html>"""
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+img{display:block;width:100vw;height:100vh;object-fit:contain}</style></head>
+<body><img src="/stream" ondblclick="document.documentElement.requestFullscreen()"></body></html>"""
 
 
-def annotate(image, info):
-    """Draw ball, laser spot, aim and status text on a copy of the BGR frame."""
+def annotate(image, info, k=1.0):
+    """Draw ball, laser spot, aim and status text on a copy of the BGR frame (detection px x k)."""
     import cv2
 
     frame = image.copy()
+    p = lambda u, v: (int(u * k), int(v * k))  # noqa: E731
+    t = max(1, int(k))
     ball = info.get("ball")
     if ball is not None:
-        cv2.circle(frame, (int(ball.u), int(ball.v)), max(2, int(ball.r)), (0, 255, 0), 1, cv2.LINE_AA)
-        cv2.drawMarker(frame, (int(ball.u), int(ball.v)), (0, 255, 0), cv2.MARKER_CROSS, 8, 1)
+        cv2.circle(frame, p(ball.u, ball.v), max(2, int(ball.r * k)), (0, 255, 0), t, cv2.LINE_AA)
+        cv2.drawMarker(frame, p(ball.u, ball.v), (0, 255, 0), cv2.MARKER_CROSS, int(10 * k), t)
     for other in info.get("others", ()):
-        cv2.circle(frame, (int(other.u), int(other.v)), max(2, int(other.r)), (0, 160, 255), 1, cv2.LINE_AA)
+        cv2.circle(frame, p(other.u, other.v), max(2, int(other.r * k)), (0, 160, 255), t, cv2.LINE_AA)
     spot = info.get("spot")
     if spot is not None:
-        cv2.circle(frame, (int(spot[0]), int(spot[1])), 5, (255, 0, 255), 1, cv2.LINE_AA)
+        cv2.circle(frame, p(spot[0], spot[1]), int(6 * k), (255, 0, 255), t, cv2.LINE_AA)
     lines = [f"{info.get('pose') or ''} {info.get('phase', '')}  laser {'ON' if info.get('laser_on') else 'off'}",
              info.get("status", "")]
     for i, text in enumerate(lines):
-        y = 12 + 12 * i
-        cv2.putText(frame, text, (4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 0, 0), 2, cv2.LINE_AA)
-        cv2.putText(frame, text, (4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 255), 1, cv2.LINE_AA)
+        y = int((12 + 12 * i) * k)
+        cv2.putText(frame, text, (4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.35 * k, (0, 0, 0), 2 * t, cv2.LINE_AA)
+        cv2.putText(frame, text, (4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.35 * k, (255, 255, 255), t, cv2.LINE_AA)
     return frame
 
 
@@ -79,12 +81,15 @@ class LiveView:
         self.thread.start()
         return self
 
-    def publish(self, image, info):
+    def publish(self, image, info, full=None):
+        """full: the camera frame before the detection downscale (sharper on the laptop), if any."""
         import cv2
 
-        frame = annotate(image, info)
-        frame = cv2.resize(frame, None, fx=2, fy=2, interpolation=cv2.INTER_LINEAR)
-        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        if full is not None and full.shape[1] > image.shape[1]:
+            frame = annotate(full, info, full.shape[1] / image.shape[1])
+        else:
+            frame = cv2.resize(annotate(image, info), None, fx=2, fy=2, interpolation=cv2.INTER_LINEAR)
+        ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 90])
         if ok:
             with self._cond:
                 self._jpeg = buf.tobytes()

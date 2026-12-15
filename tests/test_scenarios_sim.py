@@ -142,7 +142,7 @@ class Session:
         return out
 
     def run(self, balls, sequence=("A",), seconds=30.0, hide=None, search=(), train=False, dwell=6.0,
-            roll=None, refine_max=8, occluders=()):
+            roll=None, refine_max=8, occluders=(), person=False):
         world = RigWorld(balls)
         world.occluders = list(occluders)
         clock = [0.0]
@@ -160,7 +160,13 @@ class Session:
         stream = io.StringIO()
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
-        runner = Runner(detect=lambda img: world.detect(rig), rig=rig, interlock=interlock, machine=machine,
+        class Detect:
+            persons = [[0.0, 0.0, 40.0, 120.0, 0.9]] if person else []
+
+            def __call__(self, img):
+                return world.detect(rig)
+
+        runner = Runner(detect=Detect(), rig=rig, interlock=interlock, machine=machine,
                         limits=LIMITS, writer=writer, clock=now, log=lambda m: None,
                         search=Search(poses, look_s=1.5, settle_s=0.6) if search else None,
                         learner=poses[0].learner, train=train)

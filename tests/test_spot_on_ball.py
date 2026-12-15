@@ -40,3 +40,31 @@ class SpotOnBallTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SceneChangeTest(unittest.TestCase):
+    def test_hand_is_a_scene_change_but_a_rolled_ball_is_not(self):
+        from src.control.demo_run import scene_changed
+        from src.control.targets import Ball
+        off = np.full((180, 320, 3), 150, np.uint8)
+        yy, xx = np.ogrid[:180, :320]
+        off[(xx - 100) ** 2 + (yy - 120) ** 2 <= 400] = (40, 220, 210)
+        rolled = np.full((180, 320, 3), 150, np.uint8)
+        rolled[(xx - 160) ** 2 + (yy - 120) ** 2 <= 400] = (40, 220, 210)
+        balls = [Ball(160, 120, 20, 0.9), Ball(100, 120, 20, 0.9)]
+        self.assertFalse(scene_changed(off, rolled, balls))
+        hand = rolled.copy()
+        hand[40:110, 30:90] = (90, 120, 200)          # hand/arm, 4 % of the frame
+        self.assertTrue(scene_changed(off, hand, balls))   # positive control
+
+    def test_person_in_view_keeps_the_laser_off(self):
+        import tests.test_scenarios_sim as T
+        _, trace, _, rows = T.Session().run([(150, 110, 18)], seconds=8, dwell=6.0, person=True)
+        self.assertTrue(any("person_in_view" in r["event"] for r in rows))
+        self.assertFalse(any(on for _, _, _, on, _ in trace))
+
+
+    def test_positive_control_without_a_person_the_laser_turns_on(self):
+        import tests.test_scenarios_sim as T
+        _, trace, _, rows = T.Session().run([(150, 110, 18)], seconds=8, dwell=6.0)
+        self.assertTrue(any(on for _, _, _, on, _ in trace))

@@ -6,6 +6,9 @@ import cv2
 import numpy as np
 
 
+PERSON_CONF = 0.35   # agent assumption
+
+
 class NcnnBallDetector:
     """Detect sports-ball boxes with a local YOLO26 export.
 
@@ -62,6 +65,8 @@ class NcnnBallDetector:
             predictions = np.array(output)
         if predictions.ndim != 2 or predictions.shape[0] != 84:
             raise RuntimeError("Unexpected NCNN output layout. Use the tested YOLO26n export.")
+        # Same network output, COCO class 0: a person in view turns the laser OFF (demo_run).
+        self.persons = decode_ball_boxes(predictions, 0, PERSON_CONF, scale, left, top, width, height, iou)
         return decode_ball_boxes(
             predictions, self.class_id, self.confidence, scale, left, top, width, height, iou
         )

@@ -75,6 +75,9 @@ class LatestFrame:
             return frame
 
 
+FULL_FRAME = [None]
+
+
 def start_capture(args, buffer, stop, clock=time.monotonic):
     def worker():
         try:
@@ -90,6 +93,7 @@ def start_capture(args, buffer, stop, clock=time.monotonic):
                     if period:
                         time.sleep(max(0.0, next_at - clock()))
                         next_at += period
+                    FULL_FRAME[0] = image   # camera size (640x360) for the laptop view
                     buffer.put(resize_for_detection(image), clock())
         except Exception as exc:  # reported by the main loop
             buffer.close(exc)
@@ -111,7 +115,7 @@ def yolo_detector(args):
     detector = NcnnBallDetector(weights, profile["imgsz"], profile["confidence"], profile["threads"])
     from src.sensing.ball_color import ColorCheckedDetector, WEAK_CONF, HUE
     checked = ColorCheckedDetector(detector, profile["confidence"])
-    return checked.detect_all, {"profile": str(args.profile), "model_sha256": hashes, "ncnn": detector.version,
+    return checked, {"profile": str(args.profile), "model_sha256": hashes, "ncnn": detector.version,
                                 "color_check": {"weak_conf": WEAK_CONF, "hue": list(HUE)}}
 
 
@@ -130,7 +134,9 @@ STUCK_FAR_TICKS, STUCK_BELOW_TICKS = 40, 30   # agent assumption
 SERVO_MAX_TICKS = 6      # per axis per frame while ON (student-approved bound)
 SERVO_BIG_TICKS = 15     # larger corrections go through the laser-OFF refine
 SERVO_GAIN = 0.8
-SERVO_TOL_RATIO = 0.15   # stop correcting inside 0.15 r (sim with the on-ball dot visible: median error 0.13 r at 0.25, 0.04 r at 0.15)
+# stop correcting inside 0.2 r. Sim with the on-ball dot visible: median error 0.13 r at 0.25, 0.04 r at 0.15;
+# rig 12:2x at 0.15: measured 0.16-0.18 r and the servo crept 1 tick per frame without the spot moving.
+SERVO_TOL_RATIO = 0.2
 # TRAIN: the servo visits these goals (ball radii offsets) before the center, one sample per frame
 TRAIN_GOALS = ((1.2, 0), (0, 1.2), (-1.2, 0), (0, -1.2))  # then the center
 TRAIN_GOAL_FRAMES = 6    # move on from a goal after this many measured frames
@@ -175,6 +181,24 @@ def measure_spot(off_ref, image, ball):
     if found is not None and any((found[0] - u) ** 2 + (found[1] - v) ** 2 <= 15 ** 2 for u, v in FLICKER):
         return None
     return found
+
+
+SCENE_CHANGE_FRACTION = 0.01   # site pairs 2026-12-15: hand/person 11.6 %, laser only 0.0 % (5 pairs)
+
+
+def scene_changed(off_ref, image, balls=(), level=40):
+    """True when much of the frame changed apart from the balls (a rolling ball is not a scene change)."""
+    import numpy as np
+
+    d = image.astype(np.int16) - off_ref.astype(np.int16)
+    d = d - np.median(d, axis=1, keepdims=True).astype(np.int16)   # light flicker bands
+    big = np.abs(d).max(axis=2) > level
+    if balls:
+        h, w = big.shape
+        yy, xx = np.ogrid[:h, :w]
+        for b in balls:
+            big &= (xx - b.u) ** 2 + (yy - b.v) ** 2 > (1.5 * b.r) ** 2
+    return float(big.mean()) > SCENE_CHANGE_FRACTION
 
 
 def _measure_spot(off_ref, image, ball):
@@ -302,6 +326,7 @@ class Runner:
         self._hunt = None   # (role, base aim, next index)
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
+        self.off_ball = None   # ball when off_ref was taken
         self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
         self._probe, self._probe_miss = None, 0
         self._last_obs = None   # (role, pan, tilt, spot_u, spot_v) reference for the stuck check
@@ -617,9 +642,16 @@ class Runner:
             self.tracker.last[want] = balls[0]
         laser_was_on_since = self.interlock.on_since
         cmd = self.machine.step(t0, roles, frame_ts)
+        persons = getattr(self.detect, "persons", None) or []
+        if persons and cmd.laser_wanted:
+            # Safety (AGENTS 8-C, rig 2026-12-15 12:2x: a friend's hand drew the laser): no laser while
+            # YOLO sees a person anywhere in the frame.
+            cmd.laser_wanted = False
+            cmd.event = (cmd.event + " " if cmd.event else "") + "person_in_view"
         if cmd.take_off_ref:
             # Taken after arrival + settle while the laser is OFF (state machine order).
             self.off_ref = image.copy() if not self.interlock.on else None
+            self.off_ball = cmd.ball
         if cmd.move_to is not None or cmd.go_home:
             self.interlock.update(False, False, False)  # OFF before any motion
             if cmd.go_home:
@@ -637,6 +669,10 @@ class Runner:
         spot_measured = (cmd.ball is not None and self.off_ref is not None and laser_was_on_since is not None
                          and frame_ts >= laser_was_on_since + SPOT_DELAY_S and cmd.phase == POINT
                          and (self._moved_at is None or frame_ts >= self._moved_at + SPOT_DELAY_S))
+        if spot_measured and scene_changed(self.off_ref, image, [b for b in (cmd.ball, self.off_ball) if b]):
+            # someone moved in front of the camera: ON/OFF difference is not the laser (rig 12:2x: hand)
+            spot_measured = False
+            cmd.event = (cmd.event + " " if cmd.event else "") + "scene_changed"
         spot = self.spot(self.off_ref, image, cmd.ball) if spot_measured else None
         if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
             self._snapped = True
@@ -733,7 +769,8 @@ class Runner:
             try:
                 self.view.publish(image, {"ball": ball, "others": [b for b in balls if b is not ball],
                                           "spot": spot, "phase": phase, "laser_on": on, "status": status,
-                                          "pose": self.search.pose.name if self.search is not None else ""})
+                                          "pose": self.search.pose.name if self.search is not None else ""},
+                                  full=FULL_FRAME[0])
             except Exception as exc:  # the view must never stop the demo
                 self.log(f"view error: {exc}")
                 self.view = None
