@@ -88,6 +88,11 @@ class LaserInterlock:
             self.output.off()
         elif not on:
             self.output.off()  # idempotent OFF
+        else:
+            # Idempotent ON while the interlock keeps the laser ON: re-asserts the pin if a brown-out
+            # or another process dropped it (rig 2026-12-15 13:0x: ON commanded 13 frames, no dot,
+            # throttled=0x50005). Never a new ON decision: only repeats the current one.
+            self.output.on()
         self.on = on
         self.reason = reason
         return on

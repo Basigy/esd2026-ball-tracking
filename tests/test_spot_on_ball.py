@@ -93,3 +93,20 @@ class PoseFlickerTest(unittest.TestCase):
                 self.assertIsNotNone(D.measure_spot(off, on, ball))
             finally:
                 D.POSE_FLICKER[0], D.POSE_NOW[0] = saved
+
+
+class LaserReassertTest(unittest.TestCase):
+    def test_pin_dropped_while_on_is_set_again_and_off_stays_off(self):
+        from hw.laser import FakeLaser, LaserInterlock
+        t = [0.0]
+        laser = FakeLaser()
+        lock = LaserInterlock(laser, clock=lambda: t[0], throttle_reader=lambda: 0)
+        lock.arm()
+        self.assertTrue(lock.update(True, True, True)[0])
+        laser.is_on = False                       # brown-out / another process dropped the pin
+        t[0] += 0.1
+        lock.update(True, True, True)
+        self.assertTrue(laser.is_on)              # re-asserted
+        t[0] += 0.1
+        lock.update(False, True, True)
+        self.assertFalse(laser.is_on)             # positive control: OFF decisions still win
