@@ -48,6 +48,7 @@ class RigWorld:
     def __init__(self, balls):
         self.balls = [list(b) for b in balls]   # [U, V, r] in center-camera pixels
         self.hidden = False
+        self.occluders = []   # (u0, u1, v0, v1) image boxes (e.g. furniture) the spot is hidden behind
         self.actual_tilt = None
         self._tilt_cmd = None
 
@@ -94,7 +95,8 @@ class RigWorld:
             near = min(self.balls, key=lambda b: math.hypot(true_ticks(*b)[0] - pan, true_ticks(*b)[1] - tilt))
             su, sv = self.spot(rig, near)
             on_ball = any(math.hypot(su - u, sv - v) < 0.5 * r for u, v, r in seen)
-            if not on_ball and 1 <= su < 319 and 1 <= sv < 179:
+            behind = any(u0 <= su <= u1 and v0 <= sv <= v1 for u0, u1, v0, v1 in self.occluders)
+            if not on_ball and not behind and 1 <= su < 319 and 1 <= sv < 179:
                 img[int(sv) - 1:int(sv) + 2, int(su) - 1:int(su) + 2] = (40, 40, 255)
         return img
 
@@ -134,8 +136,9 @@ class Session:
         return out
 
     def run(self, balls, sequence=("A",), seconds=30.0, hide=None, search=(), train=False, dwell=6.0,
-            roll=None, refine_max=8):
+            roll=None, refine_max=8, occluders=()):
         world = RigWorld(balls)
+        world.occluders = list(occluders)
         clock = [0.0]
         now = lambda: clock[0]  # noqa: E731
         laser = FakeLaser()
@@ -270,6 +273,26 @@ class ScenarioTest(unittest.TestCase):
                                refine_max=0)
         with self.assertRaises(AssertionError):
             self.assert_hit(trace, "B")
+
+    def test_9_ball_next_to_an_object(self):
+        # student 2026-12-15 10:2x: a ball right next to furniture must work too. The box hides the
+        # spot on the ball's frame-center side, where the first peek goes.
+        box = (131, 200, 60, 140)
+        _, trace, _, rows = Session().run([(125, 100, 16)], seconds=14, dwell=10.0, occluders=[box])
+        self.assertIn("peek2", " ".join(r["event"] for r in rows))
+        self.assert_hit(trace, within_s=5.0)
+
+    def test_9_positive_control_one_peek_direction_is_not_enough(self):
+        import src.control.demo_run as D
+        saved = D.PEEK_DIRS
+        D.PEEK_DIRS = saved[:1]
+        try:
+            _, trace, _, rows = Session().run([(125, 100, 16)], seconds=14, dwell=10.0,
+                                              occluders=[(131, 200, 60, 140)])
+        finally:
+            D.PEEK_DIRS = saved
+        with self.assertRaises(AssertionError):
+            self.assert_hit(trace, within_s=5.0)
 
     def test_7_bonus_rolling_ball_is_followed(self):
         world_trace = Session().run([(100, 110, 16)], seconds=22, dwell=30.0, roll=8.0)[1]   # 8 px/s

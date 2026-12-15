@@ -140,6 +140,10 @@ HUNT_TILT = (-15, 15, -30, 30, -45, 45)   # agent assumption; + = down
 # with the laser ON, step the aim PEEK_RADII radii sideways (<= SERVO_MAX_TICKS per frame). A spot
 # appearing beside the ball proves the shot was close; the servo then brings it back and holds.
 PEEK_RADII = 1.5
+# Directions to peek in (radii; first entry's u is flipped toward the frame center). An object right
+# next to the ball (student 2026-12-15 10:2x) can hide one side, so the other side and the floor in
+# front of the ball are tried next.
+PEEK_DIRS = ((PEEK_RADII, 0.0), (-PEEK_RADII, 0.0), (0.0, PEEK_RADII))
 
 
 FLICKER = []   # (u, v) of scene flicker found with the laser OFF at start (see find_flicker)
@@ -350,30 +354,39 @@ class Runner:
         return ""
 
     def _peek_step(self, cmd):
-        """Laser ON: walk the aim sideways in small steps; returns an event, or None when done."""
+        """Laser ON: walk the aim beside the ball in small steps, trying PEEK_DIRS in turn
+        (an object next to the ball can hide one side). Returns an event, or None when all tried."""
         ball, aim = cmd.ball, self.machine.aim
         if ball is None or aim is None or self.machine.config.refine_max <= 0:
             return None
-        if self._peek is None:
-            side = 1.0 if ball.u < 160 else -1.0   # toward the frame center
+        if self._peek is None or self._peek["role"] != cmd.role:
+            self._peek = {"role": cmd.role, "start": aim, "index": -1, "target": None}
+        peek = self._peek
+        if peek["target"] is None or (abs(peek["target"][0] - aim[0]) < 0.5 and abs(peek["target"][1] - aim[1]) < 0.5):
+            # arrived (or not started) and still nothing seen: next direction, measured from the start aim
+            peek["index"] += 1
+            if peek["index"] >= len(PEEK_DIRS):
+                return None
+            side = 1.0 if ball.u < 160 else -1.0   # first toward the frame center
+            du, dv = PEEK_DIRS[peek["index"]]
             pointer = self.machine.pointer
             a = pointer.to_ticks(ball.u, ball.v, ball.r)
-            b = pointer.to_ticks(ball.u + side * PEEK_RADII * ball.r, ball.v, ball.r)
-            self._peek = [cmd.role, (aim[0] + b[0] - a[0], aim[1] + b[1] - a[1]), False]
-        role, target, arrived = self._peek
-        if role != cmd.role or arrived:
-            return None
+            b = pointer.to_ticks(ball.u + side * du * ball.r, ball.v + dv * ball.r, ball.r)
+            start = peek["start"]
+            target = self.clamp_aim((start[0] + b[0] - a[0], start[1] + b[1] - a[1]), 0)
+            if target is None:
+                return self._peek_step(cmd)
+            peek["target"] = target
+        target = peek["target"]
         step = [max(-SERVO_MAX_TICKS, min(SERVO_MAX_TICKS, t - c)) for t, c in zip(target, aim)]
         moved = self.machine.servo((aim[0] + step[0], aim[1] + step[1]))
-        if moved is None:
-            self._peek[2] = True
-            return None
-        if abs(target[0] - moved[0]) < 0.5 and abs(target[1] - moved[1]) < 0.5:
-            self._peek[2] = True
+        if moved is None or (abs(moved[0] - aim[0]) < 0.5 and abs(moved[1] - aim[1]) < 0.5):
+            peek["target"] = aim  # cannot go there: count as arrived, next direction next time
+            return self._peek_step(cmd)
         self.rig.move(dict(zip(LASER_AXES, moved)))   # laser stays ON: small step only
         self._moved_at = self.clock()
         self._miss = HUNT_AFTER - 1   # one more measured frame decides
-        return f"peek({step[0]:+.0f},{step[1]:+.0f})"
+        return f"peek{peek['index'] + 1}({step[0]:+.0f},{step[1]:+.0f})"
 
     def _stuck_check(self, cmd, spot):
         """Flag a tilt that was commanded to move but whose spot did not follow (cumulative)."""
