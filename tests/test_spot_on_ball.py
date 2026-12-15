@@ -120,3 +120,16 @@ class PersonPathTest(unittest.TestCase):
         self.assertTrue(person_in_path([72, 31, 101, 59, 0.47], ball))    # rig 13:1x, seated behind
         self.assertFalse(person_in_path([250, 20, 300, 120, 0.8], ball))  # far right side
         self.assertTrue(person_in_path([110, 60, 160, 170, 0.8], ball))   # hand/arm at the ball
+
+
+class SceneChangeWindowTest(unittest.TestCase):
+    def test_motion_far_from_the_ball_is_not_a_scene_change(self):
+        from src.control.demo_run import scene_changed
+        from src.control.targets import Ball
+        off = np.full((180, 320, 3), 150, np.uint8)
+        on = off.copy()
+        on[10:60, 250:310] = (40, 60, 200)        # someone moving far from the ball
+        ball = Ball(100, 120, 15, 0.9)
+        self.assertFalse(scene_changed(off, on, [ball]))
+        on[80:120, 60:100] = (40, 60, 200)        # positive control: a hand near the ball
+        self.assertTrue(scene_changed(off, on, [ball]))

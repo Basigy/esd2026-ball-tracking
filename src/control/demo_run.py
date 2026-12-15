@@ -246,6 +246,13 @@ def scene_changed(off_ref, image, balls=(), level=40):
         yy, xx = np.ogrid[:h, :w]
         for b in balls:
             big &= (xx - b.u) ** 2 + (yy - b.v) ** 2 > (1.5 * b.r) ** 2
+        # Only the area around the ball matters for the spot (rig 13:1x: a person moving far behind
+        # the table blocked every spot check). Window: 5 radii around the first ball, at least 40 px.
+        b = balls[0]
+        half = max(40.0, 5.0 * b.r)
+        x0, x1 = max(0, int(b.u - half)), min(w, int(b.u + half) + 1)
+        y0, y1 = max(0, int(b.v - half)), min(h, int(b.v + half) + 1)
+        big = big[y0:y1, x0:x1]
     return float(big.mean()) > SCENE_CHANGE_FRACTION
 
 
