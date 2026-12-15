@@ -182,6 +182,7 @@ HEAD_FOLLOW_MAX = 30
 HEAD_FOLLOW_STEP = 8          # ticks per frame
 HEAD_FOLLOW_EDGE = (90, 230)  # follow when the ball's image u leaves this band (320 px wide image)
 HOLD_FOR_HIT_S = [8.0]   # keep pointing past the dwell until one measured hit, at most this long more
+PEEK_ENABLED = [False]   # side peeks when the dot is not seen: off since 14:4x (laser went back and forth)
 HUNT_ENABLED = [False]   # tilt hunts after the peeks: off since 14:4x (they swept a good aim away)
 KEEP_TARGET = [True]   # tests switch it off for the positive control
 PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
@@ -502,6 +503,10 @@ class Runner:
             return ""
         self._miss += 1
         if self._miss < HUNT_AFTER:
+            return ""
+        if not PEEK_ENABLED[0]:
+            # Student 2026-12-15 14:4x: "if it judges the center, just stop there". The dot is not seen
+            # but nothing says it missed (on the yellow felt it is often hidden): hold the aim.
             return ""
         done = bool(self._peek and self._peek.get("role") == cmd.role and self._peek.get("done"))
         peeked = None if done else self._peek_step(cmd)

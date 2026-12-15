@@ -430,10 +430,12 @@ class HuntTest(unittest.TestCase):
     def setUp(self):   # the tilt hunt is opt-in since 14:4x; these tests cover the hunt itself
         import src.control.demo_run as D
         self._hunt_saved, D.HUNT_ENABLED[0] = D.HUNT_ENABLED[0], True
+        self._peek_saved, D.PEEK_ENABLED[0] = D.PEEK_ENABLED[0], True
 
     def tearDown(self):
         import src.control.demo_run as D
         D.HUNT_ENABLED[0] = self._hunt_saved
+        D.PEEK_ENABLED[0] = self._peek_saved
 
     # Rig 2026-12-15 02:56: tilt aim put the spot below the frame; nothing to refine from.
     def _run(self):
@@ -465,10 +467,12 @@ class HoldAfterSeenTest(unittest.TestCase):
     def setUp(self):   # the tilt hunt is opt-in since 14:4x; these tests cover the hunt itself
         import src.control.demo_run as D
         self._hunt_saved, D.HUNT_ENABLED[0] = D.HUNT_ENABLED[0], True
+        self._peek_saved, D.PEEK_ENABLED[0] = D.PEEK_ENABLED[0], True
 
     def tearDown(self):
         import src.control.demo_run as D
         D.HUNT_ENABLED[0] = self._hunt_saved
+        D.PEEK_ENABLED[0] = self._peek_saved
 
     def test_no_hunt_once_a_spot_was_seen_for_this_target(self):
         from types import SimpleNamespace

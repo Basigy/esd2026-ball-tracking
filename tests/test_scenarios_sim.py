@@ -309,8 +309,13 @@ class ScenarioTest(unittest.TestCase):
     def test_9_ball_next_to_an_object(self):
         # student 2026-12-15 10:2x: a ball right next to furniture must work too. The box hides the
         # spot on the ball's frame-center side, where the first peek goes.
+        import src.control.demo_run as D
         box = (131, 200, 60, 140)
-        _, trace, _, rows = Session().run([(125, 100, 16)], seconds=14, dwell=10.0, occluders=[box])
+        D.PEEK_ENABLED[0] = True   # opt-in since 14:4x
+        try:
+            _, trace, _, rows = Session().run([(125, 100, 16)], seconds=14, dwell=10.0, occluders=[box])
+        finally:
+            D.PEEK_ENABLED[0] = False
         self.assertIn("peek2", " ".join(r["event"] for r in rows))
         self.assert_hit(trace, within_s=5.0)
 
@@ -318,11 +323,13 @@ class ScenarioTest(unittest.TestCase):
         import src.control.demo_run as D
         saved = D.PEEK_DIRS
         D.PEEK_DIRS = saved[:1]
+        D.PEEK_ENABLED[0] = True
         try:
             _, trace, _, rows = Session().run([(125, 100, 16)], seconds=14, dwell=10.0,
                                               occluders=[(131, 200, 60, 140)])
         finally:
             D.PEEK_DIRS = saved
+            D.PEEK_ENABLED[0] = False
         # one direction never brings the spot into view (since 14:4x the laser then returns to the first
         # aim instead of hunting, so the hit itself is not the discriminating signal)
         self.assertTrue(all(r["spot_found"] == "0" for r in rows if r["spot_measured"] == "1"))
@@ -631,6 +638,14 @@ class SettleResetTest(unittest.TestCase):
     """Rig 14:0x TRAIN: after a roll stopped, the search state of the old place was kept (no peek
     at the new place, or a peek walking from the old aim)."""
 
+    def setUp(self):   # side peeks are opt-in since 14:4x; these tests cover them
+        import src.control.demo_run as D
+        self._peek_saved, D.PEEK_ENABLED[0] = D.PEEK_ENABLED[0], True
+
+    def tearDown(self):
+        import src.control.demo_run as D
+        D.PEEK_ENABLED[0] = self._peek_saved
+
     def _events_after_settle(self):
         _, _, _, rows = Session().run([(100, 110, 16)], seconds=16, dwell=30.0, roll=16 / FRAME_S,
                                       roll_window=(5.0, 5.0 + 4 * FRAME_S))
@@ -646,6 +661,15 @@ class SettleResetTest(unittest.TestCase):
 class PeekBackTest(unittest.TestCase):
     """Rig 14:4x: a good first aim (dot hidden on the ball) was left for peeks and tilt hunts."""
     BOXES = [(100, 240, 40, 160)]   # hides every spot around the ball (on the ball it is hidden anyway)
+
+    def setUp(self):   # side peeks are opt-in since 14:4x; these tests cover them
+        import src.control.demo_run as D
+        self._peek_saved, D.PEEK_ENABLED[0] = D.PEEK_ENABLED[0], True
+
+    def tearDown(self):
+        import src.control.demo_run as D
+        D.PEEK_ENABLED[0] = self._peek_saved
+
 
     def test_after_the_peeks_the_laser_returns_to_the_first_aim_and_stays(self):
         _, trace, _, rows = Session().run([(170, 100, 14)], seconds=20, dwell=30.0, occluders=self.BOXES)
@@ -666,3 +690,28 @@ class PeekBackTest(unittest.TestCase):
         self.assertTrue(any(r["event"].startswith("hunt") for r in rows))
         late = [x for x in trace if x[0] > 15.0 and x[3]]
         self.assertTrue(not late or max(x[4] for x in late) > 0.5)   # swept off the ball
+
+
+class HoldAimTest(unittest.TestCase):
+    """Student 14:4x: when the aim is judged the center, stop there (no side peeks back and forth)."""
+
+    def _run(self):
+        _, trace, _, rows = Session().run([(170, 100, 14)], seconds=16, dwell=30.0,
+                                          occluders=PeekBackTest.BOXES)
+        return trace, rows
+
+    def test_the_laser_stays_where_it_first_aimed(self):
+        trace, rows = self._run()
+        self.assertFalse(any(r["event"].startswith(("peek", "hunt")) for r in rows))
+        pans = {r["pan_tick"] for r in rows if r["phase"] == "point" and r["laser_on"] == "1"}
+        self.assertEqual(len(pans), 1, pans)                                  # never moved while ON
+        self.assertLess(max(x[4] for x in trace if x[3]), 0.5)               # and it is on the ball
+
+    def test_positive_control_with_peeks_the_laser_moves(self):
+        import src.control.demo_run as D
+        D.PEEK_ENABLED[0] = True
+        try:
+            trace, rows = self._run()
+        finally:
+            D.PEEK_ENABLED[0] = False
+        self.assertTrue(any(r["event"].startswith("peek") for r in rows))
