@@ -603,3 +603,24 @@ class KeepTargetTest(unittest.TestCase):
             D.KEEP_TARGET[0] = True
         late = [r for r in rows if float(r["t"]) > 5.0 + 9 * FRAME_S and r["u_px"]]
         self.assertTrue(any(float(r["u_px"]) < -20 for r in late))
+
+
+class HoldForHitTest(unittest.TestCase):
+    """Rig 13:4x L3: A converged 0.67 -> 0.52 r when its 5 s dwell ended. The dwell waits for a hit."""
+
+    def _run(self, hold):
+        import src.control.demo_run as D
+        global VISIBLE_ON_BALL
+        saved = (VISIBLE_ON_BALL, D.SERVO_MAX_TICKS, D.SERVO_BIG_TICKS, D.HOLD_FOR_HIT_S[0])
+        VISIBLE_ON_BALL, D.SERVO_MAX_TICKS, D.SERVO_BIG_TICKS, D.HOLD_FOR_HIT_S[0] = True, 1, 1e9, hold
+        try:   # slow servo, like 0.8 s frames on the rig
+            _, _, _, rows = Session(learn=False).run([(200, 130, 24)], seconds=20, dwell=1.0)
+        finally:
+            VISIBLE_ON_BALL, D.SERVO_MAX_TICKS, D.SERVO_BIG_TICKS, D.HOLD_FOR_HIT_S[0] = saved
+        return [float(r["err_ratio"]) for r in rows if r["err_ratio"]]
+
+    def test_dwell_waits_for_a_measured_hit(self):
+        self.assertLessEqual(min(self._run(8.0)), 0.5)
+
+    def test_positive_control_without_the_hold_it_ends_before_the_hit(self):
+        self.assertGreater(min(self._run(0.0)), 0.5)

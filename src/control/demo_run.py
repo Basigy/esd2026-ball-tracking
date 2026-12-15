@@ -169,6 +169,7 @@ SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at fir
 HEAD_FOLLOW_MAX = 30
 HEAD_FOLLOW_STEP = 8          # ticks per frame
 HEAD_FOLLOW_EDGE = (90, 230)  # follow when the ball's image u leaves this band (320 px wide image)
+HOLD_FOR_HIT_S = [8.0]   # keep pointing past the dwell until one measured hit, at most this long more
 KEEP_TARGET = [True]   # tests switch it off for the positive control
 PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
 STATIC_PX = 3.0          # a spot that moved less than this ...
@@ -392,7 +393,8 @@ class Runner:
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
-        self._head_base, self._head_off = None, 0   # camera follow: pose head pan and the offset from it
+        self._head_base, self._head_off = None, 0
+        self._hit_seen = False   # camera follow: pose head pan and the offset from it
         # Person lockout: agent addition, off by default (student 2026-12-15 13:1x: "remove the safety
         # stop, the person is far away"). --person-guard turns it back on.
         self.person_guard = False
@@ -857,6 +859,14 @@ class Runner:
             spot = None
             cmd.event = (cmd.event + " " if cmd.event else "") + static
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
+        if err is not None and err <= 0.5 * cmd.ball.r and cmd.phase == POINT:
+            self._hit_seen = True
+        if not self.train:
+            # Rig 2026-12-15 13:4x L3: A converged 0.67 -> 0.52 r when its 5 s dwell ended (0.8 s frames
+            # under low voltage). The dwell now waits for one measured hit, up to HOLD_FOR_HIT_S more.
+            m = self.machine
+            m.hold = (m.phase == POINT and not self._hit_seen
+                      and t0 - m.since < m.config.dwell_s + HOLD_FOR_HIT_S[0])
         if self.search is not None:
             self._search_step(t0, cmd)
         if cmd.event and ("next_target" in cmd.event or "dwell_done" in cmd.event) and self.machine.aimed_ball:
@@ -868,6 +878,7 @@ class Runner:
             self._servo_prev, self._gain, self._moved_at = None, [None, None], None
             self._goal, self._goal_frames, self._servos = 0, 0, 0
             self._peek = None
+            self._hit_seen = False
             self.machine.hold = self.train
         if spot is not None and cmd.phase == POINT:
             self._spot_seen = True   # any observation for this target (servo frames included)
