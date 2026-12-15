@@ -68,6 +68,12 @@ class DemoMachine:
     last_seen: object = None
     tracking: bool = False               # POINT: following a rolling ball
     track_offset: tuple = (0.0, 0.0)     # aim - pointer(ball) when the roll began (keeps the corrections)
+    ball_ticks: object = None            # optional callable(pointer, ball) -> (pan, tilt); None = pointer as is
+
+    def _ticks(self, ball):
+        if self.ball_ticks is not None:
+            return self.ball_ticks(self.pointer, ball)
+        return self.pointer.to_ticks(ball.u, ball.v, ball.r)
 
     @property
     def role(self):
@@ -122,10 +128,15 @@ class DemoMachine:
         if self.aim is None:
             return None
         if not self.tracking:
-            old = self.pointer.to_ticks(self.aimed_ball.u, self.aimed_ball.v, self.aimed_ball.r)
+            old = self._ticks(self.aimed_ball)
             self.track_offset = (self.aim[0] - old[0], self.aim[1] - old[1])
         k = self.config.track_lead
-        base = self.pointer.to_ticks(ball.u + k * (ball.u - prev.u), ball.v + k * (ball.v - prev.v), ball.r)
+        lead_u, lead_v = ball.u + k * (ball.u - prev.u), ball.v + k * (ball.v - prev.v)
+        if self.ball_ticks is None:
+            base = self.pointer.to_ticks(lead_u, lead_v, ball.r)
+        else:
+            from types import SimpleNamespace
+            base = self.ball_ticks(self.pointer, SimpleNamespace(u=lead_u, v=lead_v, r=ball.r))
         want = (base[0] + self.track_offset[0], base[1] + self.track_offset[1])
         cap = self.config.track_max_ticks
         aim = tuple(a + max(-cap, min(cap, w - a)) for a, w in zip(self.aim, want))
@@ -181,7 +192,7 @@ class DemoMachine:
                 self.count += 1
                 self.anchor = ball
                 if self.count >= self.config.confirm_frames:
-                    aim = self.pointer.to_ticks(ball.u, ball.v, ball.r)
+                    aim = self._ticks(ball)
                     if not self.in_workspace(aim) and self.clamp is not None:
                         # derived (uncalibrated) poses misjudge reach: 2026-12-15 02:49 right pose
                         aim = self.clamp(aim, self.config.clamp_margin_ticks) or aim
@@ -227,7 +238,7 @@ class DemoMachine:
                 # the roll stopped: aim at the ball itself (no lead) and point again (one OFF move) so a
                 # fresh OFF reference lets the spot be measured and corrected
                 self.tracking = False
-                base = self.pointer.to_ticks(ball.u, ball.v, ball.r)
+                base = self._ticks(ball)
                 aim = (base[0] + self.track_offset[0], base[1] + self.track_offset[1])
                 if self.in_workspace(aim):
                     self.aim = aim

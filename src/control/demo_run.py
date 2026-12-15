@@ -280,12 +280,46 @@ def person_in_path(box, ball):
     return x2 >= ball.u - margin and x1 <= ball.u + margin and y1 <= ball.v + 2.0 * ball.r
 
 
+# --palm (student 2026-12-15 15:5x: a ball held up on a hand). The table map assumes the ball sits on the
+# table; a held ball shows far above the table spot its size gives. Fit on 2261 center-pose table frames
+# today: v = f(u, r), RMSE 3.4 px; of 3243 table frames 2 lift > 15 px, 1 > 20 px; a held ball (08:37)
+# lifted 56-75 px. Off by default; nothing changes without the flag.
+PALM = [False]
+PALM_COEF = (124.575032, -0.007993, 0.000168, -332.773907, -0.381541)   # 1, u, u^2, 1/r, u/r
+PALM_MIN_PX = 20.0
+PALM_TICKS_PER_PX = 0.41   # assumption: pan map 147 px -> 61 ticks across the table, same for tilt
+PALM_SCENE_FRACTION = 0.10   # a held hand trembles (5-8 % in the 08:37 pairs)
+
+
+def table_v(u, r):
+    c = PALM_COEF
+    return c[0] + c[1] * u + c[2] * u * u + c[3] / r + c[4] * u / r
+
+
+def palm_lift(ball, pose="center"):
+    """Pixels the ball sits above where a table ball of its size would show (center pose only)."""
+    if not PALM[0] or ball is None or pose != "center" or ball.r <= 3:
+        return 0.0
+    lift = table_v(ball.u, ball.r) - ball.v
+    return lift if lift > PALM_MIN_PX else 0.0
+
+
+def palm_ticks(pointer, ball):
+    """Aim at the table spot under the ball, then raise the laser by the lift (tilt + = down)."""
+    lift = palm_lift(ball, getattr(pointer, "pose", "center"))
+    if lift <= 0.0:
+        return pointer.to_ticks(ball.u, ball.v, ball.r)
+    pan, tilt = pointer.to_ticks(ball.u, ball.v + lift, ball.r)
+    return pan, tilt - PALM_TICKS_PER_PX * lift
+
+
 SCENE_CHANGE_FRACTION = 0.01   # site pairs 2026-12-15: hand/person 11.6 %, laser only 0.0 % (5 pairs)
 SCENE_WINDOW_RATIO = 2.0       # rig 13:4x: 5 r reached people behind the table
 
 
 def scene_changed(off_ref, image, balls=(), level=40):
-    return scene_fraction(off_ref, image, balls, level) > SCENE_CHANGE_FRACTION
+    limit = PALM_SCENE_FRACTION if any(palm_lift(b) > 0 for b in balls) else SCENE_CHANGE_FRACTION
+    return scene_fraction(off_ref, image, balls, level) > limit
 
 
 def scene_fraction(off_ref, image, balls=(), level=40):
@@ -772,6 +806,8 @@ class Runner:
             return ""
         if ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5 > SPOT_LEARN_RATIO * ball.r:
             return ""
+        if palm_lift(ball, getattr(self.machine.pointer, "pose", "center")) > 0:
+            return ""   # a held ball is off the table: keep the table map clean
         self.machine.pointer = learner.add((spot[0], spot[1], ball.r, aim[0], aim[1]))
         if self.search is not None:
             self.search.pose.pointer = self.machine.pointer
@@ -1100,6 +1136,8 @@ def parse_args(argv=None):
                    help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
     p.add_argument("--hires-spot", action="store_true",
                    help="scenario 7 (far ball): look for the laser dot at camera size around the ball first")
+    p.add_argument("--palm", action="store_true",
+                   help="aim at a ball held up on a hand (center pose): table spot under it + lift; no learning")
     p.add_argument("--person-guard", action="store_true",
                    help="laser OFF while YOLO sees a person near or behind the ball (off by default)")
     p.add_argument("--view-port", type=int, default=8080,
@@ -1225,6 +1263,10 @@ def main(argv=None):
         runner.person_guard = args.person_guard
         HIRES_SPOT[0] = args.hires_spot
         meta["hires_spot"] = args.hires_spot
+        PALM[0] = args.palm
+        meta["palm"] = args.palm
+        if args.palm:
+            machine.ball_ticks = palm_ticks
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()

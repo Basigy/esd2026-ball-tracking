@@ -241,3 +241,47 @@ class SpotTooFarTest(unittest.TestCase):
         self.assertTrue(spot_too_far((130.2, 43.4), Ball(72.6, 103.2, 25.5, 0.9)))    # 13:5x left reflection
         self.assertFalse(spot_too_far((156.6, 82.4), Ball(140.9, 80.5, 7.2, 0.9)))    # far ball first shot, real
         self.assertFalse(spot_too_far((178.5, 100.1), Ball(170.1, 98.6, 13.4, 0.9)))  # real 0.63 r miss
+
+
+class PalmTest(unittest.TestCase):
+    """--palm (student 15:5x): a ball held up on a hand. Off by default: nothing changes."""
+
+    def setUp(self):
+        import src.control.demo_run as D
+        self.D = D
+        self._saved = D.PALM[0]
+
+    def tearDown(self):
+        self.D.PALM[0] = self._saved
+
+    def test_off_by_default_no_lift(self):
+        from src.control.targets import Ball
+        self.assertFalse(self.D.PALM[0])
+        self.assertEqual(self.D.palm_lift(Ball(181.8, 32.4, 16.2, 0.9)), 0.0)
+
+    def test_held_ball_lifted_table_balls_not(self):
+        from src.control.targets import Ball
+        self.D.PALM[0] = True
+        self.assertGreater(self.D.palm_lift(Ball(181.8, 32.4, 16.2, 0.9)), 60)    # rig 08:37 held ball
+        for b in (Ball(170.1, 98.7, 13.4, 0.9), Ball(93.0, 108.1, 17.5, 0.9), Ball(127.4, 88.3, 10.6, 0.9),
+                  Ball(57.6, 110.2, 14.7, 0.9), Ball(141.0, 81.0, 7.2, 0.9)):     # today's table balls
+            self.assertEqual(self.D.palm_lift(b), 0.0, b)
+        self.assertEqual(self.D.palm_lift(Ball(181.8, 32.4, 16.2, 0.9), pose="left"), 0.0)   # center only
+
+    def test_palm_ticks_aims_under_the_ball_then_up(self):
+        from types import SimpleNamespace
+        from src.control.targets import Ball
+        calls = []
+        pointer = SimpleNamespace(pose="center", to_ticks=lambda u, v, r: calls.append((u, v)) or (300.0, 300.0 + v))
+        self.D.PALM[0] = True
+        ball = Ball(181.8, 32.4, 16.2, 0.9)
+        lift = self.D.palm_lift(ball)
+        pan, tilt = self.D.palm_ticks(pointer, ball)
+        self.assertAlmostEqual(calls[-1][1], 32.4 + lift)
+        self.assertAlmostEqual(tilt, 300.0 + 32.4 + lift - self.D.PALM_TICKS_PER_PX * lift)
+        table = Ball(170.1, 98.7, 13.4, 0.9)
+        self.assertEqual(self.D.palm_ticks(pointer, table), (300.0, 300.0 + 98.7))   # table ball: as before
+
+    def test_machine_without_hook_is_unchanged(self):
+        from src.control.demo_machine import DemoMachine, MachineConfig
+        self.assertIsNone(DemoMachine(MachineConfig(sequence=("A",)), None, lambda a: True).ball_ticks)
