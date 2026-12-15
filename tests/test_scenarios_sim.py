@@ -170,6 +170,7 @@ class Session:
                         limits=LIMITS, writer=writer, clock=now, log=lambda m: None,
                         search=Search(poses, look_s=1.5, settle_s=0.6) if search else None,
                         learner=poses[0].learner, train=train)
+        runner.person_guard = person
         machine.in_workspace = runner.in_workspace
         machine.clamp = runner.clamp_aim
         trace = []   # (t, phase, role, laser_on, true error of the role's ball)

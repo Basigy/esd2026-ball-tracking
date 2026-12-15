@@ -382,6 +382,9 @@ class Runner:
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
+        # Person lockout: agent addition, off by default (student 2026-12-15 13:1x: "remove the safety
+        # stop, the person is far away"). --person-guard turns it back on.
+        self.person_guard = False
         POSE_NOW[0] = search.pose.name if search is not None else \
             (getattr(getattr(machine, "pointer", None), "pose", "") or "")
         self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
@@ -735,7 +738,8 @@ class Runner:
             self.tracker.last[want] = balls[0]
         laser_was_on_since = self.interlock.on_since
         cmd = self.machine.step(t0, roles, frame_ts)
-        persons = [p for p in (getattr(self.detect, "persons", None) or []) if person_in_path(p, cmd.ball)]
+        persons = [p for p in (getattr(self.detect, "persons", None) or []) if person_in_path(p, cmd.ball)] \
+            if self.person_guard else []
         if persons and cmd.laser_wanted:
             # Safety (AGENTS 8-C, rig 2026-12-15 12:2x: a friend's hand drew the laser): no laser while
             # YOLO sees a person anywhere in the frame.
@@ -914,6 +918,8 @@ def parse_args(argv=None):
                    help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
     p.add_argument("--no-learn", action="store_true",
                    help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
+    p.add_argument("--person-guard", action="store_true",
+                   help="laser OFF while YOLO sees a person near or behind the ball (off by default)")
     p.add_argument("--view-port", type=int, default=8080,
                    help="live view on the Pi at 127.0.0.1:PORT (laptop: ssh -N -L 8080:127.0.0.1:8080 labpi); 0 = off")
     p.add_argument("--auto-arm", action="store_true", help="dry runs only: arm without a key press")
@@ -1034,6 +1040,7 @@ def main(argv=None):
         runner = Runner(detect=detect, rig=rig, interlock=interlock, machine=machine, limits=limits, writer=writer,
                         approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
                         learner=poses[0].learner, train=args.scenario == "TRAIN")
+        runner.person_guard = args.person_guard
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()
