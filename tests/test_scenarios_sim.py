@@ -576,3 +576,30 @@ class CameraFollowTest(unittest.TestCase):
         self.assertTrue(any("lost" in r["event"] for r in rows))
         with self.assertRaises(Exception):
             ScenarioTest.assert_hit(self, [x for x in trace if x[0] > 5.0 + 10 * FRAME_S])
+
+
+class KeepTargetTest(unittest.TestCase):
+    """Rig 13:3x: during a roll left the camera turned and a second ball (off-screen before) took role A."""
+
+    def _run(self):
+        s = Session()
+        _, trace, machine, rows = s.run([(100, 110, 16), (-55, 125, 20)], seconds=14, dwell=30.0,
+                                        roll=-16 / FRAME_S, roll_window=(5.0, 5.0 + 6 * FRAME_S))
+        return trace, rows
+
+    def test_the_rolled_ball_stays_the_target(self):
+        trace, rows = self._run()
+        late = [r for r in rows if float(r["t"]) > 5.0 + 9 * FRAME_S and r["u_px"]]
+        self.assertTrue(late)
+        self.assertTrue(all(float(r["u_px"]) > -20 for r in late), [r["u_px"] for r in late][:5])   # premise: not the edge ball
+        self.assertGreaterEqual(max(int(r["n_balls"]) for r in rows), 2)                            # premise: 2nd ball came into view
+
+    def test_positive_control_left_to_right_roles_switch_to_the_edge_ball(self):
+        import src.control.demo_run as D
+        D.KEEP_TARGET[0] = False
+        try:
+            trace, rows = self._run()
+        finally:
+            D.KEEP_TARGET[0] = True
+        late = [r for r in rows if float(r["t"]) > 5.0 + 9 * FRAME_S and r["u_px"]]
+        self.assertTrue(any(float(r["u_px"]) < -20 for r in late))

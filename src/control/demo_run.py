@@ -25,7 +25,7 @@ from pathlib import Path
 from hw.laser import FakeLaser, LaserInterlock, Watchdog, open_laser, read_throttled
 from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
-from src.control.demo_machine import CONFIRM, POINT, WAIT, DemoMachine, MachineConfig
+from src.control.demo_machine import CONFIRM, MOVE, POINT, SETTLE, WAIT, DemoMachine, MachineConfig
 from src.control.targets import Ball, TargetTracker
 from src.sensing.calib import AffinePointer, FloorPointer, fit_depth_pointer, fit_local_pointer, load_pointer
 
@@ -169,6 +169,7 @@ SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at fir
 HEAD_FOLLOW_MAX = 30
 HEAD_FOLLOW_STEP = 8          # ticks per frame
 HEAD_FOLLOW_EDGE = (90, 230)  # follow when the ball's image u leaves this band (320 px wide image)
+KEEP_TARGET = [True]   # tests switch it off for the positive control
 PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
 STATIC_PX = 3.0          # a spot that moved less than this ...
 STATIC_PAN_TICKS = 8.0   # ... while the pan moved this much is not the laser
@@ -546,6 +547,25 @@ class Runner:
             return f"stuck_tilt{self._stuck}"
         return ""
 
+    def _keep_target(self, roles, balls, want):
+        """While pointing, the target stays the ball nearest to where it was, not the leftmost one
+        (rig 2026-12-15 13:3x: the camera turned left during a roll, a second ball came into view at
+        the left edge and took role A)."""
+        m = self.machine
+        ref = m.last_seen or m.aimed_ball
+        if not KEEP_TARGET[0] or want is None or m.phase not in (POINT, SETTLE, MOVE) or ref is None or len(balls) < 2 or want not in roles:
+            return roles
+        near = min(balls, key=lambda b: (b.u - ref.u) ** 2 + (b.v - ref.v) ** 2)
+        if near is roles[want]:
+            return roles
+        roles = dict(roles)
+        for k, b in list(roles.items()):
+            if b is near:
+                roles[k] = roles[want]   # swap
+        roles[want] = near
+        self.tracker.last.update(roles)
+        return roles
+
     def _du(self):
         return PX_PER_HEAD_TICK * self._head_off
 
@@ -775,6 +795,7 @@ class Runner:
             # ball that is not a target already done is the next target.
             roles = {want: balls[0]}
             self.tracker.last[want] = balls[0]
+        roles = self._keep_target(roles, balls, want)
         laser_was_on_since = self.interlock.on_since
         cmd = self.machine.step(t0, roles, frame_ts)
         persons = [p for p in (getattr(self.detect, "persons", None) or []) if person_in_path(p, cmd.ball)] \
