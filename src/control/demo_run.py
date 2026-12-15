@@ -1189,8 +1189,11 @@ def main(argv=None):
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()
-            print(f"Live view on 127.0.0.1:{args.view_port} (laptop: ssh -N -L {args.view_port}:127.0.0.1:"
-                  f"{args.view_port} labpi, then http://localhost:{args.view_port})", flush=True)
+            if runner.view.shared:
+                print(f"Live view: frames go to the page server already on port {args.view_port}", flush=True)
+            else:
+                print(f"Live view on 127.0.0.1:{args.view_port} (laptop: ssh -N -L {args.view_port}:127.0.0.1:"
+                      f"{args.view_port} labpi, then http://localhost:{args.view_port})", flush=True)
         machine.in_workspace = runner.in_workspace
         machine.clamp = runner.clamp_aim
         capture = None

@@ -196,3 +196,38 @@ class HiresSpotTest(unittest.TestCase):
         from src.control.targets import Ball
         _, _, off, on = self._frames()
         self.assertIsNone(measure_spot(off, on, Ball(150, 85, 8, 0.9)))
+
+
+class PersistentViewTest(unittest.TestCase):
+    """Student 14:2x: the page stays open; a run's frames reach it through a file, waiting screen between."""
+
+    def test_run_frames_reach_the_page_server_and_idle_after(self):
+        import socket
+        import tempfile
+        import time
+        from pathlib import Path
+        from src.control.live_view import LiveView
+        path = tempfile.mkdtemp() + "/live.jpg"
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        page = LiveView(port, frame_file=path)
+        try:
+            self.assertFalse(page.shared)
+            run = LiveView(port, frame_file=path)            # the demo run: port taken -> shared
+            self.assertTrue(run.shared)
+            run.start()
+            run.publish(np.full((180, 320, 3), 90, np.uint8), {"status": "x"})
+            for _ in range(100):
+                if Path(path).exists():
+                    break
+                time.sleep(0.02)
+            t = [0.0]
+            page.serve_file(clock=lambda: t[0], once=True)
+            frame = page._jpeg
+            self.assertTrue(frame and frame[:2] == b"\xff\xd8")   # a JPEG from the run
+            t[0] = 10.0
+            page.serve_file(clock=lambda: t[0], once=True)
+            self.assertIsNot(page._jpeg, frame)                     # positive control: idle screen later
+        finally:
+            page.close()
