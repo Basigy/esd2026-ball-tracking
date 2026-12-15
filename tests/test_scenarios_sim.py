@@ -400,3 +400,34 @@ class FloorBoxTest(unittest.TestCase):
         slope = boxed.to_ticks(150, 131)
         self.assertAlmostEqual(out[1] - edge[1], -40 * (slope[1] - edge[1]), delta=0.5)  # linear beyond the edge
         self.assertNotAlmostEqual(free.to_ticks(150, 20)[0], boxed.to_ticks(150, 20)[0], delta=1.0)  # positive control: quadratic differs
+
+
+class StaticSpotTest(unittest.TestCase):
+    def _check(self, track):
+        import types
+        import src.control.demo_run as D
+        saved = list(D.FLICKER)
+        fake = types.SimpleNamespace(machine=types.SimpleNamespace(aim=None))
+        cmd = types.SimpleNamespace(role="A")
+        out = []
+        try:
+            for aim, spot in track:
+                fake.machine.aim = aim
+                out.append(D.Runner._static_check(fake, cmd, spot))
+            return out, list(D.FLICKER[len(saved):])
+        finally:
+            D.FLICKER[:] = saved
+
+    def test_fixed_point_while_the_servo_walks_is_masked(self):
+        # rig 2026-12-15 11:2x: aim -6 pan per frame, 'spot' stuck at (85, 46)
+        track = [((378.7 - 6 * i, 346 + 6 * i), (85.0, 46.3)) for i in range(4)]
+        out, masked = self._check(track)
+        self.assertEqual(out[:2], ["", ""])
+        self.assertTrue(out[2].startswith("static_spot"))
+        self.assertEqual(len(masked), 1)
+
+    def test_positive_control_a_spot_that_follows_the_aim_is_kept(self):
+        track = [((378.7 - 6 * i, 346), (85.0 + 7 * i, 46.0)) for i in range(5)]
+        out, masked = self._check(track)
+        self.assertEqual(out, [""] * 5)
+        self.assertEqual(masked, [])

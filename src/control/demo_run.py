@@ -146,6 +146,8 @@ PEEK_RADII = 1.5
 PEEK_DIRS = ((PEEK_RADII, 0.0), (-PEEK_RADII, 0.0), (0.0, PEEK_RADII))
 
 
+STATIC_PX = 3.0          # a spot that moved less than this ...
+STATIC_PAN_TICKS = 8.0   # ... while the pan moved this much is not the laser
 FLICKER = []   # (u, v) of scene flicker found with the laser OFF at start (see find_flicker)
 
 
@@ -388,6 +390,21 @@ class Runner:
         self._miss = HUNT_AFTER - 1   # one more measured frame decides
         return f"peek{peek['index'] + 1}({step[0]:+.0f},{step[1]:+.0f})"
 
+    def _static_check(self, cmd, spot):
+        """A 'spot' seen again at the same pixel after the pan moved clearly is not the laser
+        (reflection, LED): mask it from now on. Rig 2026-12-15 11:2x: servo chased a fixed (85, 46)."""
+        aim = self.machine.aim
+        if spot is None or aim is None:
+            return ""
+        hist = [h for h in getattr(self, "_spot_hist", []) if h[0] == cmd.role]
+        for _, pan, u, v in hist:
+            if (spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= STATIC_PX ** 2 and abs(aim[0] - pan) >= STATIC_PAN_TICKS:
+                FLICKER.append((spot[0], spot[1]))
+                self._spot_hist = [h for h in hist if (h[2] - spot[0]) ** 2 + (h[3] - spot[1]) ** 2 > STATIC_PX ** 2]
+                return f"static_spot({spot[0]:.0f},{spot[1]:.0f})"
+        self._spot_hist = (hist + [(cmd.role, aim[0], spot[0], spot[1])])[-30:]
+        return ""
+
     def _stuck_check(self, cmd, spot):
         """Flag a tilt that was commanded to move but whose spot did not follow (cumulative)."""
         aim = self.machine.aim
@@ -599,6 +616,10 @@ class Runner:
         if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
             self._snapped = True
             self.snapshot(f"unobserved-t{t0 - self.start:.1f}", self.off_ref, image)
+        static = self._static_check(cmd, spot)
+        if static:
+            spot = None
+            cmd.event = (cmd.event + " " if cmd.event else "") + static
         err = ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 if spot else None
         if self.search is not None:
             self._search_step(t0, cmd)
