@@ -884,7 +884,10 @@ class Runner:
             self._search_step(t0, cmd)
         if cmd.event and ("next_target" in cmd.event or "dwell_done" in cmd.event) and self.machine.aimed_ball:
             self._done.append((self._pose_name(), self.machine.aimed_ball))
-        if cmd.event and "confirmed" in cmd.event:
+        if cmd.event and ("confirmed" in cmd.event or "track_settle" in cmd.event):
+            # a new place (re-confirmed, or a roll that stopped): per-target search state starts over
+            # (rig 2026-12-15 14:0x TRAIN: after a roll the old peek start and "spot seen" were kept,
+            # so no peek/hunt ran at the new place, or the peek walked from the old aim)
             self._hunt, self._miss, self._spot_seen = None, 0, False
             self._probe, self._probe_miss = None, 0
             self._last_obs, self._stuck = None, 0

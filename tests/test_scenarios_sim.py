@@ -624,3 +624,19 @@ class HoldForHitTest(unittest.TestCase):
 
     def test_positive_control_without_the_hold_it_ends_before_the_hit(self):
         self.assertGreater(min(self._run(0.0)), 0.5)
+
+
+class SettleResetTest(unittest.TestCase):
+    """Rig 14:0x TRAIN: after a roll stopped, the search state of the old place was kept (no peek
+    at the new place, or a peek walking from the old aim)."""
+
+    def _events_after_settle(self):
+        _, _, _, rows = Session().run([(100, 110, 16)], seconds=16, dwell=30.0, roll=16 / FRAME_S,
+                                      roll_window=(5.0, 5.0 + 4 * FRAME_S))
+        settle = next(float(r["t"]) for r in rows if "track_settle" in r["event"])
+        return [r["event"] for r in rows if float(r["t"]) > settle and r["event"]]
+
+    def test_the_new_place_is_searched_from_its_own_aim(self):
+        # before the fix the only event after the settle was "point" (checked 14:1x with git stash)
+        events = self._events_after_settle()
+        self.assertTrue(any(e.startswith(("peek", "hunt")) or "learn" in e or "servo" in e for e in events), events)
