@@ -68,3 +68,28 @@ class SceneChangeTest(unittest.TestCase):
         import tests.test_scenarios_sim as T
         _, trace, _, rows = T.Session().run([(150, 110, 18)], seconds=8, dwell=6.0)
         self.assertTrue(any(on for _, _, _, on, _ in trace))
+
+
+class PoseFlickerTest(unittest.TestCase):
+    def test_known_reflection_is_ignored_only_in_its_pose(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        import src.control.demo_run as D
+        from src.control.targets import Ball
+        off = np.full((180, 320, 3), 90, np.uint8)
+        on = off.copy()
+        on[45:48, 85:88] = (60, 60, 255)
+        ball = Ball(90, 70, 24, 0.9)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "flicker-spots.json"
+            path.write_text(json.dumps({"left": [[86, 46.5]]}))
+            saved = D.POSE_FLICKER[0], D.POSE_NOW[0]
+            try:
+                D.POSE_FLICKER[0] = path
+                D.POSE_NOW[0] = "left"
+                self.assertIsNone(D.measure_spot(off, on, ball))
+                D.POSE_NOW[0] = "center"                     # positive control: other pose
+                self.assertIsNotNone(D.measure_spot(off, on, ball))
+            finally:
+                D.POSE_FLICKER[0], D.POSE_NOW[0] = saved

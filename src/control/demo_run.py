@@ -176,9 +176,42 @@ def find_flicker(grab, pairs=8, sleep=time.sleep):
     return flicker_mask(grab, full_frame_spot, pairs, sleep)
 
 
+POSE_NOW = [""]   # name of the camera pose the frames come from (set by the Runner)
+POSE_FLICKER = [None]   # path of configs/flicker-spots.json, set by main() (tests keep it unset)
+
+
+def pose_flicker():
+    """Per-pose bright points that are never the laser, kept across runs (static_spot adds to it).
+
+    Rig 2026-12-15: a reflection at (85-86, 46) in the left pose was taken as the laser at 11:2x and
+    again at 12:5x, pulling the aim 11 ticks right and 18 down."""
+    if POSE_FLICKER[0] is None:
+        return []
+    try:
+        data = json.loads(POSE_FLICKER[0].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [tuple(p) for p in data.get(POSE_NOW[0], [])]
+
+
+def remember_pose_flicker(point):
+    if POSE_FLICKER[0] is None:
+        return
+    try:
+        data = json.loads(POSE_FLICKER[0].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data.setdefault(POSE_NOW[0], []).append([round(point[0], 1), round(point[1], 1)])
+    try:
+        POSE_FLICKER[0].write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def measure_spot(off_ref, image, ball):
     found = _measure_spot(off_ref, image, ball)
-    if found is not None and any((found[0] - u) ** 2 + (found[1] - v) ** 2 <= 15 ** 2 for u, v in FLICKER):
+    if found is not None and any((found[0] - u) ** 2 + (found[1] - v) ** 2 <= 15 ** 2
+                                 for u, v in FLICKER + pose_flicker()):
         return None
     return found
 
@@ -327,6 +360,8 @@ class Runner:
         self._spot_seen = False  # any spot observed since this target was confirmed
         self.view = view    # LiveView (laptop screen), optional
         self.off_ball = None   # ball when off_ref was taken
+        POSE_NOW[0] = search.pose.name if search is not None else \
+            (getattr(getattr(machine, "pointer", None), "pose", "") or "")
         self.train = train  # TRAIN scenario: probe around each ball, learn every observed spot
         self._probe, self._probe_miss = None, 0
         self._last_obs = None   # (role, pan, tilt, spot_u, spot_v) reference for the stuck check
@@ -450,6 +485,7 @@ class Runner:
         for _, pan, u, v in hist:
             if (spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= STATIC_PX ** 2 and abs(aim[0] - pan) >= STATIC_PAN_TICKS:
                 FLICKER.append((spot[0], spot[1]))
+                remember_pose_flicker(spot)
                 self._spot_hist = [h for h in hist if (h[2] - spot[0]) ** 2 + (h[3] - spot[1]) ** 2 > STATIC_PX ** 2]
                 return f"static_spot({spot[0]:.0f},{spot[1]:.0f})"
         self._spot_hist = (hist + [(cmd.role, aim[0], spot[0], spot[1])])[-30:]
@@ -620,6 +656,7 @@ class Runner:
         pose = search.pose
         self.rig.move(dict(pose.head))
         self.machine.pointer, self.approach = pose.pointer, pose.approach
+        POSE_NOW[0] = pose.name
         self.tracker = TargetTracker()
         if self.machine.phase == CONFIRM:
             self.machine._go(WAIT, now, "search_reset")
@@ -973,6 +1010,7 @@ def main(argv=None):
                     if frame is None:
                         raise RuntimeError("no camera frame")
                     return frame[0]
+                POSE_FLICKER[0] = Path("configs") / "flicker-spots.json"
                 FLICKER[:] = find_flicker(grab_frame)
                 meta["flicker"] = list(FLICKER)
                 (out / "meta.json").write_text(json.dumps(meta, indent=2, default=list), encoding="utf-8")
