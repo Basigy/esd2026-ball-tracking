@@ -52,12 +52,13 @@ class LatestFrame:
         self.closed = False
         self.error = None
         self.received = self.dropped = 0
+        self.full = self.got_full = None   # camera-size frame matching self.frame (--hires-spot)
 
-    def put(self, image, ts):
+    def put(self, image, ts, full=None):
         with self.cond:
             if self.frame is not None:
                 self.dropped += 1
-            self.frame = (image, ts)
+            self.frame, self.full = (image, ts), full
             self.received += 1
             self.cond.notify()
 
@@ -70,12 +71,16 @@ class LatestFrame:
         with self.cond:
             self.cond.wait_for(lambda: self.frame is not None or self.closed, timeout)
             frame, self.frame = self.frame, None
+            self.got_full, self.full = self.full, None
             if frame is None and self.closed:
                 raise EOFError(self.error or "input ended")
             return frame
 
 
 FULL_FRAME = [None]
+# Scenario 7 only (student 2026-12-15 14:1x, opt-in --hires-spot): look for the laser dot around the
+# ball in the camera-size frame (4x the detection px) first; a far dot is under 1 px at 320x180.
+HIRES_SPOT = [False]
 
 
 def start_capture(args, buffer, stop, clock=time.monotonic):
@@ -94,7 +99,7 @@ def start_capture(args, buffer, stop, clock=time.monotonic):
                         time.sleep(max(0.0, next_at - clock()))
                         next_at += period
                     FULL_FRAME[0] = image   # camera size (640x360) for the laptop view
-                    buffer.put(resize_for_detection(image), clock())
+                    buffer.put(resize_for_detection(image), clock(), image if HIRES_SPOT[0] else None)
         except Exception as exc:  # reported by the main loop
             buffer.close(exc)
         else:
@@ -226,6 +231,28 @@ def measure_spot(off_ref, image, ball):
                                  for u, v in FLICKER + pose_flicker()):
         return None
     return found
+
+
+def measure_spot_hires(off_full, full, ball):
+    """ball in detection px -> spot in detection px, searched at camera size around the ball."""
+    from src.sensing.spot import detect_red_spot, detect_spot_on_ball
+
+    if off_full is None or full is None or off_full.shape != full.shape:
+        return None
+    k = full.shape[1] / 320.0
+    u, v, r = ball.u * k, ball.v * k, ball.r * k
+    h, w = full.shape[:2]
+    half = max(8.0 * k, 2.5 * r)
+    roi = (max(0, int(u - half)), max(0, int(v - half)), min(w, int(u + half) + 1), min(h, int(v + half) + 1))
+    found = detect_red_spot(off_full, full, roi, max_area_px=int(120 * k * k))
+    if found is None:
+        found = detect_spot_on_ball(off_full, full, u, v, r, min_area_px=3)
+    if found is None:
+        return None
+    p = (found.point.u / k, found.point.v / k)
+    if any((p[0] - fu) ** 2 + (p[1] - fv) ** 2 <= 15 ** 2 for fu, fv in FLICKER + pose_flicker()):
+        return None
+    return p
 
 
 def person_in_path(box, ball):
@@ -403,6 +430,7 @@ class Runner:
         self._head_base, self._head_off = None, 0   # camera follow: pose head pan and the offset from it
         self._hit_seen = False
         self._scene_snapped = False
+        self.full, self.off_full = None, None   # --hires-spot: camera-size frame and OFF reference
         # Person lockout: agent addition, off by default (student 2026-12-15 13:1x: "remove the safety
         # stop, the person is far away"). --person-guard turns it back on.
         self.person_guard = False
@@ -822,6 +850,8 @@ class Runner:
             # Taken after arrival + settle while the laser is OFF (state machine order).
             self.off_ref = image.copy() if not self.interlock.on else None
             self.off_ball = cmd.ball
+            self.off_full = (self.off_ref, self.full.copy()) \
+                if HIRES_SPOT[0] and self.off_ref is not None and self.full is not None else None
         if cmd.move_to is not None or cmd.go_home:
             self.interlock.update(False, False, False)  # OFF before any motion
             if cmd.go_home:
@@ -856,7 +886,14 @@ class Runner:
             if self.snapshot is not None and not self._scene_snapped:
                 self._scene_snapped = True   # rig 13:5x: what changes around the ball (one pair per run)
                 self.snapshot(f"scene-t{t0 - self.start:.1f}", self.off_ref, image)
-        spot = self.spot(self.off_ref, image, self._img(cmd.ball)) if spot_measured else None
+        spot = None
+        if spot_measured and HIRES_SPOT[0] and self.off_full and self.off_full[0] is self.off_ref and not self._head_off:
+            spot = measure_spot_hires(self.off_full[1], self.full, cmd.ball)
+            if spot is not None:
+                cmd.event = (cmd.event + " " if cmd.event else "") + "hires"
+                spot = (spot[0] + du, spot[1])   # to image px like the low-res pass (shifted back below)
+        if spot is None and spot_measured:
+            spot = self.spot(self.off_ref, image, self._img(cmd.ball))
         if spot is not None:
             spot = (spot[0] - du, spot[1])
         if spot_measured and spot is None and self.snapshot is not None and not self._snapped:
@@ -1022,6 +1059,8 @@ def parse_args(argv=None):
                    help="spot-based corrections after the one-shot aim; 0 = one-shot only (baseline)")
     p.add_argument("--no-learn", action="store_true",
                    help="do not learn from hits (baseline runs); default learns and saves configs/learned-<pose>.json")
+    p.add_argument("--hires-spot", action="store_true",
+                   help="scenario 7 (far ball): look for the laser dot at camera size around the ball first")
     p.add_argument("--person-guard", action="store_true",
                    help="laser OFF while YOLO sees a person near or behind the ball (off by default)")
     p.add_argument("--view-port", type=int, default=8080,
@@ -1145,6 +1184,8 @@ def main(argv=None):
                         approach=pointer_json.get("approach"), search=search, snapshot=save_pair,
                         learner=poses[0].learner, train=args.scenario == "TRAIN")
         runner.person_guard = args.person_guard
+        HIRES_SPOT[0] = args.hires_spot
+        meta["hires_spot"] = args.hires_spot
         if args.view_port:
             from src.control.live_view import LiveView
             runner.view = LiveView(args.view_port).start()
@@ -1193,6 +1234,7 @@ def main(argv=None):
                 if frame is None or not interlock.armed:
                     interlock.update(False, False, False)  # no fresh frame or disarmed -> OFF, sequence paused
                     continue
+                runner.full = buffer.got_full
                 runner.process(*frame)
         except KeyboardInterrupt:
             print("Interrupted", flush=True)

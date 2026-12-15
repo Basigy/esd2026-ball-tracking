@@ -169,3 +169,30 @@ class SceneChangeBackgroundTest(unittest.TestCase):
             self.assertFalse(scene_changed(off, on, [ball]))
         on[100:140, 100:135] = (40, 60, 200)      # positive control: a hand reaching B
         self.assertTrue(scene_changed(off, on, [Ball(147.0, 96.5, 14.4, 0.9)]))
+
+
+class HiresSpotTest(unittest.TestCase):
+    """Scenario 7 (--hires-spot): a far dot of a few camera px vanishes at 320x180."""
+
+    def _frames(self):
+        import cv2
+        off = np.full((720, 1280, 3), 200, np.uint8)
+        cv2.circle(off, (600, 340), 32, (40, 220, 210), -1)        # far ball, r 8 detection px
+        on = off.copy()
+        on[343:346, 612:615] = (60, 90, 255)                        # 3x3 camera-px red dot at the ball edge
+        small = lambda img: cv2.resize(img, (320, 180), interpolation=cv2.INTER_AREA)  # noqa: E731
+        return off, on, small(off), small(on)
+
+    def test_dot_found_at_camera_size(self):
+        from src.control.demo_run import measure_spot_hires
+        from src.control.targets import Ball
+        off, on, _, _ = self._frames()
+        spot = measure_spot_hires(off, on, Ball(150, 85, 8, 0.9))
+        self.assertIsNotNone(spot)
+        self.assertLess(abs(spot[0] - 613 / 4) + abs(spot[1] - 344 / 4), 1.5)
+
+    def test_positive_control_the_detection_size_misses_it(self):
+        from src.control.demo_run import measure_spot
+        from src.control.targets import Ball
+        _, _, off, on = self._frames()
+        self.assertIsNone(measure_spot(off, on, Ball(150, 85, 8, 0.9)))
