@@ -4,9 +4,23 @@
 
 ## 프로젝트는 어디까지 왔는가
 
-**학생이 Pi 3의 실시간 카메라 영상과 YOLO 검출을 노트북에서 확인함.** 첫 카메라 시험에서 수신 28.08fps, YOLO 처리 2.71fps임. 앞선 녹화 시험의 공 없는 영상 218장에서는 오검출 0건이었음. [진행 순서와 판단 근거](docs/project-progress.md) · [첫 카메라 실측](logs/experiments/2026-11-30-pi3-camera-preview.md)
+**2026-12-15 최종 시연 완료.** 학생이 연습한 시나리오대로 시연이 진행되었다고 보고함. 시연 코드는 태그 [`final-demo-2026-12-15`](https://github.com/Basigy/esd2026-ball-tracking/releases/tag/final-demo-2026-12-15) (`711de5d`) 임.
 
-학생이 배치와 YOLO 적용을 제안하고 평가 영상을 직접 촬영함. 실험에서는 전용 학습 모델의 검출과 공이 없을 때의 오검출을 함께 비교해, 사전학습 YOLO26n을 첫 Pi 시험 모델로 사용함. 실제 장치의 연속 시연은 현장에서 확인할 단계임. [모델 비교](logs/experiments/2026-11-30-public-tennis-data.md) · [시연의 주장과 증거](docs/demo-evidence-plan.md)
+- **인식**: Pi 3 카메라 영상에서 YOLO26n (NCNN) 으로 테니스공을 검출하고, 약한 검출은 공의 연두색으로 확인·보충함.
+- **판단**: 공 위치를 바닥 지도 포인터와 깊이 항 ridge 회귀 포인터로 레이저 각으로 바꿈. 확인된 명중을 표본으로 온라인 학습함. 레이저 OFF/ON 차분으로 실제 점을 찾아 공 중심까지 보정함.
+- **제어**: PCA9685로 카메라 타워 (2축) 와 레이저 타워 (2축) 를 구동함. 화면 밖 공은 카메라 자세를 바꿔 찾고, 굴러가는 공은 레이저를 켠 채 따라감. 레이저는 interlock (ARM, 연속 ON 상한, 저전압 처리) 뒤에 둠.
+
+| # | 시나리오 | 리허설 결과 (각 1회 탐색, 오차 = 점~공 중심 / 공 반지름) |
+|---|---|---|
+| 1 | 화면 안 공 + 가림 | 명중 11/11, 최종 0.17 |
+| 2 | 왼쪽 화면 밖 공 | 명중 9/9, 최종 0.09 |
+| 3 | 두 공 A→B (둘 다 화면 안) | B 0.24 명중, A 0.52에서 시간 종료 → 명중 확인까지 기다리도록 고침 (고친 뒤 재확인 안 함) |
+| 4 | 두 공 A→B (하나는 화면 밖) | A 0.08, B 0.19 |
+| 5 | 굴리기 + 카메라 따라가기 | 굴림 5회 모두 레이저 ON 추종, 최종 0.35–0.41 |
+| 6 | 사물 옆 공 (위치 바꾸기) | 명중 19/22 |
+| 7 | 먼 공 (반지름 7.2 px) | 2.19 → 0.25 |
+
+반복 확증 (n ≥ 3) 은 하지 않았으므로 위 값은 리허설 1회 값임. 실행 명령은 [시연 명령 정리](docs/demo-commands-2026-12-15.md), 과정은 [시연 당일 회의록](docs/meeting-notes/2026-12-15-0141-demo-day.md) 에 있음.
 
 ## 처음 읽을 문서
 
@@ -71,7 +85,7 @@ python3 -m tools.camera_axis_bench --out logs/raw/camera-axis-replay
 python3 -m tools.score_stationary_spot tests/fixtures/stationary-spot-synthetic.csv --central-fraction 0.25
 ```
 
-프로젝트 규칙은 [AGENTS.md](AGENTS.md), AI 역할은 [AI 사용 기록](docs/ai-usage.md), 작업 과정은 [회의록](docs/meeting-notes/2026-11-20-1710-bootstrap.md)에 둠. 현재 비공개 저장소이며 교수님 접근 권한·공개 전환·제출은 별도 결정함.
+프로젝트 규칙은 [AGENTS.md](AGENTS.md), AI 역할은 [AI 사용 기록](docs/ai-usage.md), 작업 과정은 [회의록](docs/meeting-notes/2026-11-20-1710-bootstrap.md)에 둠. 학생 지시로 2026-12-15 시연 후 공개 저장소로 전환함.
 
 과거 대화는 과거에 작성한 Git 이력으로 소급하지 않음. 학생이 실제로 검토한 항목만 검토 완료로 표시함. 프롬프트 원문과 AI가 다듬은 설명은 분리함.
 
