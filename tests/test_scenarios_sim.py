@@ -323,8 +323,9 @@ class ScenarioTest(unittest.TestCase):
                                               occluders=[(131, 200, 60, 140)])
         finally:
             D.PEEK_DIRS = saved
-        with self.assertRaises(AssertionError):
-            self.assert_hit(trace, within_s=5.0)
+        # one direction never brings the spot into view (since 14:4x the laser then returns to the first
+        # aim instead of hunting, so the hit itself is not the discriminating signal)
+        self.assertTrue(all(r["spot_found"] == "0" for r in rows if r["spot_measured"] == "1"))
 
     def test_7_bonus_rolling_ball_is_followed(self):
         world_trace = Session().run([(100, 110, 16)], seconds=22, dwell=30.0, roll=8.0)[1]   # 8 px/s
@@ -640,3 +641,28 @@ class SettleResetTest(unittest.TestCase):
         # before the fix the only event after the settle was "point" (checked 14:1x with git stash)
         events = self._events_after_settle()
         self.assertTrue(any(e.startswith(("peek", "hunt")) or "learn" in e or "servo" in e for e in events), events)
+
+
+class PeekBackTest(unittest.TestCase):
+    """Rig 14:4x: a good first aim (dot hidden on the ball) was left for peeks and tilt hunts."""
+    BOXES = [(100, 240, 40, 160)]   # hides every spot around the ball (on the ball it is hidden anyway)
+
+    def test_after_the_peeks_the_laser_returns_to_the_first_aim_and_stays(self):
+        _, trace, _, rows = Session().run([(170, 100, 14)], seconds=20, dwell=30.0, occluders=self.BOXES)
+        events = [r["event"] for r in rows if r["event"]]
+        self.assertIn("peek_hold", events)
+        self.assertFalse(any(e.startswith("hunt") for e in events), events)
+        late = [x for x in trace if x[0] > 15.0 and x[3]]
+        self.assertTrue(late)
+        self.assertLess(max(x[4] for x in late), 0.5)        # on the ball, held
+
+    def test_positive_control_with_hunts_the_laser_leaves_the_ball(self):
+        import src.control.demo_run as D
+        D.HUNT_ENABLED[0] = True
+        try:
+            _, trace, _, rows = Session().run([(170, 100, 14)], seconds=20, dwell=30.0, occluders=self.BOXES)
+        finally:
+            D.HUNT_ENABLED[0] = False
+        self.assertTrue(any(r["event"].startswith("hunt") for r in rows))
+        late = [x for x in trace if x[0] > 15.0 and x[3]]
+        self.assertTrue(not late or max(x[4] for x in late) > 0.5)   # swept off the ball

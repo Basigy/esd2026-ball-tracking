@@ -182,6 +182,7 @@ HEAD_FOLLOW_MAX = 30
 HEAD_FOLLOW_STEP = 8          # ticks per frame
 HEAD_FOLLOW_EDGE = (90, 230)  # follow when the ball's image u leaves this band (320 px wide image)
 HOLD_FOR_HIT_S = [8.0]   # keep pointing past the dwell until one measured hit, at most this long more
+HUNT_ENABLED = [False]   # tilt hunts after the peeks: off since 14:4x (they swept a good aim away)
 KEEP_TARGET = [True]   # tests switch it off for the positive control
 PX_PER_HEAD_TICK = 2.0   # image shift per camera pan tick (left floor map vs center: 140 px for 70 ticks)
 STATIC_PX = 3.0          # a spot that moved less than this ...
@@ -502,9 +503,12 @@ class Runner:
         self._miss += 1
         if self._miss < HUNT_AFTER:
             return ""
-        peeked = self._peek_step(cmd)
+        done = bool(self._peek and self._peek.get("role") == cmd.role and self._peek.get("done"))
+        peeked = None if done else self._peek_step(cmd)
         if peeked is not None:
             return peeked
+        if not HUNT_ENABLED[0]:
+            return self._peek_back(cmd)
         if self._hunt is None or self._hunt[0] != cmd.role:
             self._hunt = (cmd.role, self.machine.aim, 0)
         role, base, index = self._hunt
@@ -523,6 +527,27 @@ class Runner:
                 return f"hunt{index}(tilt{HUNT_TILT[index - 1]:+d})"
         return ""
 
+    def _peek_back(self, cmd):
+        """All peeks done and no spot seen: the dot sits on the ball (hidden), so walk back to the
+        first aim with the laser ON and hold there (rig 2026-12-15 14:4x: a good first aim was left
+        for peeks and +-15/30 tilt hunts that swept the laser around the ball)."""
+        start = self._peek["start"] if self._peek and self._peek.get("role") == cmd.role else None
+        aim = self.machine.aim
+        if start is None or aim is None:
+            self._spot_seen = True
+            return ""
+        step = [max(-SERVO_MAX_TICKS, min(SERVO_MAX_TICKS, t - c)) for t, c in zip(start, aim)]
+        if abs(step[0]) < 0.5 and abs(step[1]) < 0.5:
+            self._spot_seen = True   # back at the first aim: hold, no more searching here
+            return "peek_hold"
+        moved = self.machine.servo((aim[0] + step[0], aim[1] + step[1]))
+        if moved is None:
+            self._spot_seen = True
+            return ""
+        self.rig.move(dict(zip(LASER_AXES, moved)))   # laser stays ON: small step only
+        self._moved_at = self.clock()
+        return f"peek_back({step[0]:+.0f},{step[1]:+.0f})"
+
     def _peek_step(self, cmd):
         """Laser ON: walk the aim beside the ball in small steps, trying PEEK_DIRS in turn
         (an object next to the ball can hide one side). Returns an event, or None when all tried."""
@@ -536,6 +561,7 @@ class Runner:
             # arrived (or not started) and still nothing seen: next direction, measured from the start aim
             peek["index"] += 1
             if peek["index"] >= len(PEEK_DIRS):
+                peek["done"] = True
                 return None
             side = 1.0 if ball.u < 160 else -1.0   # first toward the frame center
             du, dv = PEEK_DIRS[peek["index"]]

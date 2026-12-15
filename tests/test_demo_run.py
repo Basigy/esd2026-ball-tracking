@@ -427,6 +427,14 @@ class SpotBorderTest(unittest.TestCase):
 
 
 class HuntTest(unittest.TestCase):
+    def setUp(self):   # the tilt hunt is opt-in since 14:4x; these tests cover the hunt itself
+        import src.control.demo_run as D
+        self._hunt_saved, D.HUNT_ENABLED[0] = D.HUNT_ENABLED[0], True
+
+    def tearDown(self):
+        import src.control.demo_run as D
+        D.HUNT_ENABLED[0] = self._hunt_saved
+
     # Rig 2026-12-15 02:56: tilt aim put the spot below the frame; nothing to refine from.
     def _run(self):
         world = World([(150, 130)], bias=(0.0, 70.0))   # spot lands at v~200, out of the 180-px frame
@@ -454,6 +462,14 @@ class HuntTest(unittest.TestCase):
 
 
 class HoldAfterSeenTest(unittest.TestCase):
+    def setUp(self):   # the tilt hunt is opt-in since 14:4x; these tests cover the hunt itself
+        import src.control.demo_run as D
+        self._hunt_saved, D.HUNT_ENABLED[0] = D.HUNT_ENABLED[0], True
+
+    def tearDown(self):
+        import src.control.demo_run as D
+        D.HUNT_ENABLED[0] = self._hunt_saved
+
     def test_no_hunt_once_a_spot_was_seen_for_this_target(self):
         from types import SimpleNamespace
         runner = Runner(detect=None, rig=None, interlock=None, machine=SimpleNamespace(aim=(300, 350)),
