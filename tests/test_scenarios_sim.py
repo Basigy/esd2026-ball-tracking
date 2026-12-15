@@ -437,8 +437,8 @@ class StaticSpotTest(unittest.TestCase):
         # rig 2026-12-15 11:2x: aim -6 pan per frame, 'spot' stuck at (85, 46)
         track = [((378.7 - 6 * i, 346 + 6 * i), (85.0, 46.3)) for i in range(4)]
         out, masked = self._check(track)
-        self.assertEqual(out[:2], ["", ""])
-        self.assertTrue(out[2].startswith("static_spot"))
+        self.assertEqual(out[0], "")
+        self.assertTrue(any(o.startswith("static_spot") for o in out[1:3]))
         self.assertEqual(len(masked), 1)
 
     def test_positive_control_a_spot_that_follows_the_aim_is_kept(self):
@@ -490,3 +490,11 @@ class FloorShiftTest(unittest.TestCase):
         self.assertLess(abs(p.to_ticks(90, 165, None)[1] - want), 2.0)
         one = fit_local_pointer(base, far[:1])            # positive control: one sample shifts only half
         self.assertGreater(abs(one.to_ticks(90, 165, None)[1] - want), 5.0)
+
+
+class StaticDiagonalTest(StaticSpotTest):
+    def test_fixed_point_while_pan_and_tilt_walk_together_is_masked(self):
+        # rig 2026-12-15 12:5x: servo(+3,-6) steps, 'spot' fixed at (47, 123)
+        track = [((457.4 + 3 * i, 365.9 - 6 * i), (47.0, 123.0)) for i in range(3)]
+        out, masked = self._check(track)
+        self.assertTrue(any(o.startswith("static_spot") for o in out))

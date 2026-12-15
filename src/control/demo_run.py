@@ -482,13 +482,17 @@ class Runner:
         if spot is None or aim is None:
             return ""
         hist = [h for h in getattr(self, "_spot_hist", []) if h[0] == cmd.role]
-        for _, pan, u, v in hist:
-            if (spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= STATIC_PX ** 2 and abs(aim[0] - pan) >= STATIC_PAN_TICKS:
+        for _, pan, tilt, u, v in hist:
+            moved = ((aim[0] - pan) ** 2 + (aim[1] - tilt) ** 2) ** 0.5
+            # pan alone, or pan+tilt together (rig 12:5x: +3/-6 per step, a fixed (47, 123) chased for
+            # 12 ticks); a tilt-only move is left to the stuck-tilt check (binding joint).
+            if (spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= STATIC_PX ** 2 and \
+                    (abs(aim[0] - pan) >= STATIC_PAN_TICKS or (abs(aim[0] - pan) >= 4 and moved >= STATIC_PAN_TICKS)):
                 FLICKER.append((spot[0], spot[1]))
                 remember_pose_flicker(spot)
-                self._spot_hist = [h for h in hist if (h[2] - spot[0]) ** 2 + (h[3] - spot[1]) ** 2 > STATIC_PX ** 2]
+                self._spot_hist = [h for h in hist if (h[3] - spot[0]) ** 2 + (h[4] - spot[1]) ** 2 > STATIC_PX ** 2]
                 return f"static_spot({spot[0]:.0f},{spot[1]:.0f})"
-        self._spot_hist = (hist + [(cmd.role, aim[0], spot[0], spot[1])])[-30:]
+        self._spot_hist = (hist + [(cmd.role, aim[0], aim[1], spot[0], spot[1])])[-30:]
         return ""
 
     def _stuck_check(self, cmd, spot):
