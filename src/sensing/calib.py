@@ -361,6 +361,7 @@ class LocalPointer:
     sigma_px: float = 15.0
     prior: float = 0.15   # confidence of "no correction": a hit right there corrects 1 / 1.15 of its residual
     on_floor: bool = False   # samples are spots on the floor: compare at the spot, look up at the ball's contact
+    offset: tuple = (0.0, 0.0)   # shift of the whole map (floor poses), from the median residual
 
     @property
     def pose(self):
@@ -381,11 +382,11 @@ class LocalPointer:
         pan, tilt = self.base.to_ticks(u, v, r)
         q = v + (self.base.contact * r if self.on_floor and r is not None else 0.0)
         dp, dt = self.correction(u, q)
-        return pan + dp, tilt + dt
+        return pan + self.offset[0] + dp, tilt + self.offset[1] + dt
 
     def to_json(self) -> dict:
         return {**self.base.to_json(), "local_sigma_px": self.sigma_px, "local_prior": self.prior,
-                "local_n": len(self.samples)}
+                "local_n": len(self.samples), "local_offset": list(self.offset)}
 
 
 def fit_local_pointer(base, samples, **kw) -> LocalPointer:
@@ -408,4 +409,14 @@ def fit_local_pointer(base, samples, **kw) -> LocalPointer:
             if near >= 2 and max(abs(s[3] - cp), abs(s[4] - ct)) > 12.0:
                 continue
         keep.append(s)
+    if floor and keep:
+        # Rig 2026-12-15 11:5x: all 12 demo spots sat 11-26 tilt ticks off the grid map, near and far
+        # alike (a whole-map shift). Leave-one-out on them: local only 4.9 ticks, but 18.3 in the
+        # other area; median shift + local 3.9 and 7.2.
+        import statistics
+        n = len(keep)
+        shrink = 1.0 if n >= 3 else n / (n + 1.0)
+        offset = (shrink * statistics.median(s[3] for s in keep), shrink * statistics.median(s[4] for s in keep))
+        keep = [(u, v, r, dp - offset[0], dt - offset[1]) for u, v, r, dp, dt in keep]
+        return LocalPointer(base, keep, offset=offset, **kw)
     return LocalPointer(base, keep, **kw)

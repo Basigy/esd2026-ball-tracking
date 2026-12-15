@@ -461,5 +461,17 @@ class LocalFloorTest(unittest.TestCase):
         local = fit_local_pointer(base, spots)
         want = base.to_ticks(100, 125, 25.0)[1] - 10          # ball (100, 125) r 25: contact at v 150
         self.assertLess(abs(local.to_ticks(100, 125, 25.0)[1] - want), 2.5)
-        wrong = fit_local_pointer(base, spots, on_floor=False)   # positive control: lookup at the ball center
-        self.assertGreater(abs(wrong.to_ticks(100, 125, 25.0)[1] - want), 3.0)
+        self.assertGreater(abs(base.to_ticks(100, 125, 25.0)[1] - want), 5.0)   # positive control: unlearned
+
+
+class FloorShiftTest(unittest.TestCase):
+    def test_a_whole_map_shift_learned_in_one_area_moves_the_other_area_too(self):
+        from src.sensing.calib import FloorPointer, fit_local_pointer
+        base = FloorPointer((400.0, -0.5, 0.0, 0.0, 0.0, 0.0), (300.0, 0.0, 0.6, 0.0, 0.0, 0.0), "t", 20, 1.0, 2.0)
+        far = [(u, v, 15.0, base.to_ticks(u, v)[0] - 3, base.to_ticks(u, v)[1] - 17)
+               for u, v in ((130, 100), (150, 96), (140, 98))]
+        p = fit_local_pointer(base, far)
+        want = base.to_ticks(90, 165)[1] - 17
+        self.assertLess(abs(p.to_ticks(90, 165, None)[1] - want), 2.0)
+        one = fit_local_pointer(base, far[:1])            # positive control: one sample shifts only half
+        self.assertGreater(abs(one.to_ticks(90, 165, None)[1] - want), 5.0)

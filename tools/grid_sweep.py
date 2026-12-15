@@ -206,6 +206,10 @@ def main(argv=None):
         target.write_text(json.dumps({**floor.to_json(), "approach": APPROACH, "head": held, "source": str(out),
                                       "fitted_at": stamp}, indent=2) + "\n")
         result["floor"] = floor.to_json()
+        learned = Path("configs") / f"learned-{args.pose}.json"
+        if learned.exists():   # its corrections are relative to the old map
+            learned.rename(out / f"learned-{args.pose}-before.json")
+            print(f"Moved {learned} to {out} (learned against the previous map)")
         print(f"FLOOR MAP: {len(pairs)}/{len(grid)} spots seen, kept {floor.pairs}, RMS {floor.rms_ticks:.2f} ticks "
               f"-> {target}")
     except (AimError, CalibrationError) as exc:
