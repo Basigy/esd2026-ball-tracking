@@ -24,7 +24,7 @@ from pathlib import Path
 from hw.laser import LaserInterlock, open_laser, read_throttled
 from hw.limits import DEFAULT_LIMITS_PATH, LimitError, load_axis_limits
 from hw.pca9685 import PCA9685, ServoRig, open_bus
-from src.sensing.calib import AffinePointer, CalibrationError, fit_floor_pointer
+from src.sensing.calib import AffinePointer, CalibrationError, fit_affine_pointer, fit_floor_pointer
 from tools.auto_aim import APPROACH, AimError, Aimer
 
 LASER_AXES = ("laser_pan", "laser_tilt")
@@ -72,6 +72,34 @@ def masked(spot, mask):
     return any((spot[0] - u) ** 2 + (spot[1] - v) ** 2 <= FLICKER_PX ** 2 for u, v in mask)
 
 
+def drop_repeats(pairs, px=6.0, ticks=12.0):
+    """Drop spots seen at (nearly) the same pixel for clearly different aims: scene flicker, not the laser.
+
+    Rig 2026-12-15 10:23: 5 'spots' at about (188, 25) for aims up to 80 ticks apart.
+    """
+    bad = set()
+    for i, a in enumerate(pairs):
+        for j, b in enumerate(pairs[:i]):
+            if (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 <= px * px and \
+                    (a[2] - b[2]) ** 2 + (a[3] - b[3]) ** 2 > ticks * ticks:
+                bad.update((i, j))
+    return [p for k, p in enumerate(pairs) if k not in bad]
+
+
+def two_pass(aimer, first_grid, limits, *, cols, rows, v_min, v_max, log=print, mask=()):
+    """Coarse grid from the old pointer, then a grid placed by an affine fit of what pass 1 saw."""
+    pairs = drop_repeats(sweep(aimer, first_grid, log=log, mask=mask))
+    if len(pairs) >= 5:
+        try:
+            rough = fit_affine_pointer(pairs, "pass1", min_pairs=5, min_spread_px=5.0)
+            second = make_grid(rough, limits, cols=cols, rows=rows, v_min=v_min, v_max=v_max)
+            log(f"pass 2: {len(second)} aims placed from {len(pairs)} pass-1 spots")
+            pairs = drop_repeats(pairs + sweep(aimer, second, log=log, mask=mask))
+        except CalibrationError as exc:
+            log(f"pass 2 skipped: {exc}")
+    return pairs
+
+
 def sweep(aimer, grid, log=print, mask=()):
     """Visit every aim; returns the observed (spot_u, spot_v, pan, tilt) pairs (unobserved left out)."""
     pairs = []
@@ -103,8 +131,8 @@ def main(argv=None):
     p.add_argument("--head-pan", type=int, default=None, help="camera pan ticks for this pose (default: home)")
     p.add_argument("--cols", type=int, default=8)
     p.add_argument("--rows", type=int, default=5)
-    p.add_argument("--v-min", type=float, default=100.0, help="aim only at pixels below this row (floor)")
-    p.add_argument("--v-max", type=float, default=170.0)
+    p.add_argument("--v-min", type=float, default=105.0, help="aim only at pixels below this row (floor)")
+    p.add_argument("--v-max", type=float, default=172.0)
     p.add_argument("--limits", type=Path, default=DEFAULT_LIMITS_PATH)
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
@@ -170,7 +198,8 @@ def main(argv=None):
         if mask:
             print(f"Scene flicker (no laser) at {[(round(u), round(v)) for u, v in mask]}: spots there are ignored")
         interlock.arm()
-        pairs = sweep(aimer, grid, mask=mask)
+        pairs = two_pass(aimer, grid, limits, cols=args.cols, rows=args.rows, v_min=args.v_min,
+                         v_max=args.v_max, mask=mask)
         result.update(pairs=pairs, observed=len(pairs), pulses=aimer.pulses)
         floor = fit_floor_pointer(pairs, args.pose)
         target = Path("configs") / f"floor-{args.pose}.json"
