@@ -110,3 +110,13 @@ class LaserReassertTest(unittest.TestCase):
         t[0] += 0.1
         lock.update(False, True, True)
         self.assertFalse(laser.is_on)             # positive control: OFF decisions still win
+
+
+class PersonPathTest(unittest.TestCase):
+    def test_person_behind_the_ball_blocks_and_one_off_to_the_side_does_not(self):
+        from src.control.demo_run import person_in_path
+        from src.control.targets import Ball
+        ball = Ball(122, 92, 12.7, 0.9)
+        self.assertTrue(person_in_path([72, 31, 101, 59, 0.47], ball))    # rig 13:1x, seated behind
+        self.assertFalse(person_in_path([250, 20, 300, 120, 0.8], ball))  # far right side
+        self.assertTrue(person_in_path([110, 60, 160, 170, 0.8], ball))   # hand/arm at the ball

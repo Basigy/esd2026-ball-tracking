@@ -161,7 +161,7 @@ class Session:
         writer = csv.DictWriter(stream, FIELDS)
         writer.writeheader()
         class Detect:
-            persons = [[0.0, 0.0, 40.0, 120.0, 0.9]] if person else []
+            persons = [[130.0, 20.0, 170.0, 80.0, 0.9]] if person else []   # behind the ball
 
             def __call__(self, img):
                 return world.detect(rig)

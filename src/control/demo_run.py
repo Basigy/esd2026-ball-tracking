@@ -217,6 +217,20 @@ def measure_spot(off_ref, image, ball):
     return found
 
 
+def person_in_path(box, ball):
+    """A person box near the ball or behind it (where a miss or an overshoot would go).
+
+    Rig 2026-12-15 13:1x: a person seated far behind the table kept the laser OFF for a whole run;
+    that one was in the beam's extension (u 72-101 vs ball 110-135), so it still blocks. A person
+    off to the side, away from the ball and its line of fire, no longer does.
+    """
+    if ball is None:
+        return True
+    x1, y1, x2, y2 = box[:4]
+    margin = 3.0 * ball.r
+    return x2 >= ball.u - margin and x1 <= ball.u + margin and y1 <= ball.v + 2.0 * ball.r
+
+
 SCENE_CHANGE_FRACTION = 0.01   # site pairs 2026-12-15: hand/person 11.6 %, laser only 0.0 % (5 pairs)
 
 
@@ -714,7 +728,7 @@ class Runner:
             self.tracker.last[want] = balls[0]
         laser_was_on_since = self.interlock.on_since
         cmd = self.machine.step(t0, roles, frame_ts)
-        persons = getattr(self.detect, "persons", None) or []
+        persons = [p for p in (getattr(self.detect, "persons", None) or []) if person_in_path(p, cmd.ball)]
         if persons and cmd.laser_wanted:
             # Safety (AGENTS 8-C, rig 2026-12-15 12:2x: a friend's hand drew the laser): no laser while
             # YOLO sees a person anywhere in the frame.
