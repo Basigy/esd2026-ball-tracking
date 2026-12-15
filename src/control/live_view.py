@@ -15,9 +15,6 @@ img{display:block;width:100vw;height:100vh;object-fit:contain}</style></head>
 <body><img src="/stream" ondblclick="document.documentElement.requestFullscreen()"></body></html>"""
 
 
-GUIDE_V = 95   # detection px
-
-
 def annotate(image, info, k=1.0):
     """Draw ball, laser spot, aim and status text on a copy of the BGR frame (detection px x k)."""
     import cv2
@@ -25,13 +22,6 @@ def annotate(image, info, k=1.0):
     frame = image.copy()
     p = lambda u, v: (int(u * k), int(v * k))  # noqa: E731
     t = max(1, int(k))
-    # Ball placement guide: today's hits were all with the ball centre below v=95 (r >= 14 px);
-    # at v=75 (r 7) the laser dot could not be seen (rig 2026-12-15 13:0x).
-    y = int(GUIDE_V * k)
-    for x in range(0, frame.shape[1], int(12 * k)):
-        cv2.line(frame, (x, y), (x + int(6 * k), y), (0, 200, 255), t)
-    cv2.putText(frame, "place balls below this line", (int(4 * k), y - int(4 * k)), cv2.FONT_HERSHEY_SIMPLEX,
-                0.3 * k, (0, 200, 255), t, cv2.LINE_AA)
     ball = info.get("ball")
     if ball is not None:
         cv2.circle(frame, p(ball.u, ball.v), max(2, int(ball.r * k)), (0, 255, 0), t, cv2.LINE_AA)
