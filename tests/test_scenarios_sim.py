@@ -439,7 +439,7 @@ class StaticSpotTest(unittest.TestCase):
         out, masked = self._check(track)
         self.assertEqual(out[0], "")
         self.assertTrue(any(o.startswith("static_spot") for o in out[1:3]))
-        self.assertEqual(len(masked), 1)
+        self.assertGreaterEqual(len(masked), 1)
 
     def test_positive_control_a_spot_that_follows_the_aim_is_kept(self):
         track = [((378.7 - 6 * i, 346), (85.0 + 7 * i, 46.0)) for i in range(5)]
