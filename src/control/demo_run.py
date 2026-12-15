@@ -178,13 +178,15 @@ def measure_spot(off_ref, image, ball):
 
 
 def _measure_spot(off_ref, image, ball):
-    from src.sensing.spot import detect_red_spot
+    from src.sensing.spot import detect_red_spot, detect_spot_on_ball
 
     h, w = image.shape[:2]
     half = max(8.0, 2.5 * ball.r)
     roi = (max(0, int(ball.u - half)), max(0, int(ball.v - half)),
            min(w, int(ball.u + half) + 1), min(h, int(ball.v + half) + 1))
     found = detect_red_spot(off_ref, image, roi)
+    if found is None:
+        found = detect_spot_on_ball(off_ref, image, ball.u, ball.v, ball.r)   # faint dot on the felt
     if found is None:
         # A one-shot aim far off the ball (e.g. ball at the frame edge, 2026-12-15 01:40)
         # lands outside the ball ROI; search the whole frame so the refine can still act.
