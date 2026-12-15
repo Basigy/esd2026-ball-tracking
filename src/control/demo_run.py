@@ -167,7 +167,11 @@ PEEK_DIRS = ((PEEK_RADII, 0.0), (-PEEK_RADII, 0.0), (0.0, PEEK_RADII))
 FLOOR_AIM_CONTACT = 0.0
 # A 'spot' this many radii from the ball is noise, not a miss: real first-shot misses on the site table
 # were 1.2-1.6 r; the 2026-12-15 12:0x camera dry run (no laser) found one at 6.9 r and refined 93 ticks.
-SPOT_MAX_RATIO = 4.0   # floor-map poses only (derived poses miss by more at first)
+SPOT_MAX_RATIO = 2.5   # floor-map poses only (derived poses miss by more at first)
+SPOT_MIN_PX = 25.0     # ... but a small far ball may miss by a few radii: 2.19 r = 16 px was real (14:1x)
+# Rig 2026-12-15 14:3x demo 1: a static reflection 3.4 r (45 px) from the ball was chased for 13 s.
+# All site spots >2.5 r and >25 px since 05:00 were false (12 of 12: stale reference, edge ball,
+# reflections); the far-ball first shots (1.9-2.2 r, <= 16 px) stay accepted.
 # ... and never farther than this many px: rig 2026-12-15 13:5x L3 B (r 25) took a reflection 83 px
 # away (3.3 r) as the spot and refined tilt +43 ticks; the real misses today were <= 41 px.
 SPOT_MAX_PX = 60.0
@@ -231,6 +235,11 @@ def measure_spot(off_ref, image, ball):
                                  for u, v in FLICKER + pose_flicker()):
         return None
     return found
+
+
+def spot_too_far(spot, ball):
+    d = ((spot[0] - ball.u) ** 2 + (spot[1] - ball.v) ** 2) ** 0.5
+    return d > min(max(SPOT_MAX_RATIO * ball.r, SPOT_MIN_PX), SPOT_MAX_PX)
 
 
 def measure_spot_hires(off_full, full, ball):
@@ -900,8 +909,7 @@ class Runner:
             self._snapped = True
             self.snapshot(f"unobserved-t{t0 - self.start:.1f}", self.off_ref, image)
         if spot is not None and cmd.ball is not None and getattr(self.machine.pointer, "on_floor", False) and \
-                ((spot[0] - cmd.ball.u) ** 2 + (spot[1] - cmd.ball.v) ** 2) ** 0.5 > min(
-                    SPOT_MAX_RATIO * cmd.ball.r, SPOT_MAX_PX):
+                spot_too_far(spot, cmd.ball):
             cmd.event = (cmd.event + " " if cmd.event else "") + f"far_spot({spot[0]:.0f},{spot[1]:.0f})"
             spot = None
         static = self._static_check(cmd, spot)

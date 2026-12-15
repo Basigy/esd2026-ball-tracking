@@ -231,3 +231,13 @@ class PersistentViewTest(unittest.TestCase):
             self.assertIsNot(page._jpeg, frame)                     # positive control: idle screen later
         finally:
             page.close()
+
+
+class SpotTooFarTest(unittest.TestCase):
+    def test_rig_cases(self):
+        from src.control.demo_run import spot_too_far
+        from src.control.targets import Ball
+        self.assertTrue(spot_too_far((201.2, 65.7), Ball(170.1, 98.7, 13.4, 0.9)))    # 14:3x static reflection
+        self.assertTrue(spot_too_far((130.2, 43.4), Ball(72.6, 103.2, 25.5, 0.9)))    # 13:5x left reflection
+        self.assertFalse(spot_too_far((156.6, 82.4), Ball(140.9, 80.5, 7.2, 0.9)))    # far ball first shot, real
+        self.assertFalse(spot_too_far((178.5, 100.1), Ball(170.1, 98.6, 13.4, 0.9)))  # real 0.63 r miss
